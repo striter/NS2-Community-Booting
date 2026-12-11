@@ -289,6 +289,25 @@ local function UpdateItemsGUIScale(self)
     kCommanderButtonPadding = GUIScale(18)
 end
 
+local function GetMenuClass(teamType)
+
+    local playerClass = Client.GetIsControllingPlayer() and PlayerUI_GetPlayerClassName() or "Spectator"
+
+    if teamType == kMarineTeamType then
+        local player = Client.GetLocalPlayer()
+        if player and player.variant and table.icontains(kRoboticMarineVariantIds, player.variant) then
+            if table.icontains( kMilitaryMacVariantIds, player.variant ) then
+                playerClass = player:GetClassName() == "Exo" and "ExoMilitaryMac" or "MilitaryMac"
+            else
+                playerClass = player:GetClassName() == "Exo" and "ExoBigMac" or "BigMac"
+            end
+        end
+    end
+
+    return playerClass
+
+end
+
 function GUIRequestMenu:OnResolutionChanged(oldX, oldY, newX, newY)
     self:Uninitialize()
     self:Initialize()
@@ -301,7 +320,7 @@ function GUIRequestMenu:Initialize()
     UpdateItemsGUIScale(self)
 
     self.teamType = PlayerUI_GetTeamType()
-    self.playerClass = Client.GetIsControllingPlayer() and PlayerUI_GetPlayerClassName() or "Spectator"
+    self.playerClass = GetMenuClass(self.teamType)
 
     self.background = GetGUIManager():CreateGraphicItem()
     self.background:SetAnchor(GUIItem.Middle, GUIItem.Center)
@@ -311,17 +330,6 @@ function GUIRequestMenu:Initialize()
     self.background:SetIsVisible(false)
 
     self.menuButtons = { }
-
-    if self.teamType == kMarineTeamType then
-        local player = Client.GetLocalPlayer()
-        if player and player.variant and table.icontains(kRoboticMarineVariantIds, player.variant) then
-            if table.icontains(kMilitaryMacVariantIds, player.variant) then
-                self.playerClass = player:GetClassName() == "Exo" and "ExoMilitaryMac" or "MilitaryMac"
-            else
-                self.playerClass = player:GetClassName() == "Exo" and "ExoBigMac" or "BigMac"
-            end
-        end
-    end
 
     -------------
     gIsConcedeButton = self.teamType ~= kNeutralTeamType
@@ -717,6 +725,13 @@ function GUIRequestMenu:SendKeyEvent(key, down)
 end
 
 function GUIRequestMenu:OnLocalPlayerChanged(newPlayer)
+
+    local teamType = PlayerUI_GetTeamType()
+    if teamType == self.teamType and GetMenuClass(teamType) == self.playerClass
+            and Client.GetHudDetail() == self.cachedHudDetail then
+        self:SetIsVisible(false)
+        return
+    end
 
     self:Uninitialize()
     self:Initialize()

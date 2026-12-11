@@ -437,6 +437,13 @@ Locale.kTranslateMessage["ADVANCED_CATEGORY_STATS"] = "状态"
 Locale.kTranslateMessage["ADVANCED_CATEGORY_GRAPHICS"] = "画面"
 Locale.kTranslateMessage["ADVANCED_CATEGORY_CROSSHAIR"] = "准星"
 Locale.kTranslateMessage["ADVANCED_CATEGORY_MISC"] = "杂项"
+Locale.kTranslateMessage["ADVANCED_CATEGORY_GAME"] = "游戏"
+Locale.kTranslateMessage["ADVANCED_CATEGORY_COMMANDER"] = "指挥"
+Locale.kTranslateMessage["ADVANCED_CATEGORY_GENERAL"] = "通用"
+
+Locale.kLocales["ADVANCED_CATEGORY_GAME"] = "Game"
+Locale.kLocales["ADVANCED_CATEGORY_COMMANDER"] = "Commander"
+Locale.kLocales["ADVANCED_CATEGORY_GENERAL"] = "General"
 
 Locale.kTranslateMessage["ADVANCED_OPTION_ALIEN_PLAYERCOLOR"] = "异形玩家地图颜色"
 Locale.kTranslateMessage["ADVANCED_OPTION_ALIEN_PLAYERCOLOR_TOOLTIP"] = "设置于地图上的异形玩家颜色"

@@ -1,4 +1,0 @@
-modEntry = {
-    FileHooks = "lua/CNHumanTweaks/FileHooks.lua",
-    Priority = 400
-}

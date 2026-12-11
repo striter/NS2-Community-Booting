@@ -245,7 +245,7 @@ local function GetDeathMessageEntityCallingCard(isPlayer, clientIndex, killedSel
 -----------------------?
     if isPlayer then --and not killedSelf then
 ---------------------
-        return Scoreboard_GetPlayerData(clientIndex, "CallingCard")
+        return Scoreboard_GetPlayerData(clientIndex, "CallingCard") or kNaturalCausesCallingCard
     end
 
     return kNaturalCausesCallingCard
@@ -312,6 +312,10 @@ local function AddDeathMessage(killerIsPlayer, killerIndex, killerTeamNumber, ic
     local killedSelf = killerIsPlayer and targetIsPlayer and killerIndex == targetIndex
     
     EnqueueDeathMessage(GetColorForTeamNumber(killerTeamNumber), killedSelf and "" or killerName, GetColorForTeamNumber(targetTeamNumber), targetName, iconIndex, targetIsPlayer)
+
+    if SteamTimeline_OnDeathMessage then
+        SteamTimeline_OnDeathMessage(killerIsPlayer and not killedSelf, killerIndex, targetIsPlayer, targetIndex, killedSelf and kNaturalCausesText or killerName, targetName)
+    end
     
     local player = Client.GetLocalPlayer()
     if player and player.GetName and player:GetName() == targetName then
@@ -328,10 +332,10 @@ local function AddDeathMessage(killerIsPlayer, killerIndex, killerTeamNumber, ic
             gKillerName = killedSelf and kNaturalCausesText or killerName
             gKillerSign = killedSelf and "" or Scoreboard_GetPlayerData(killerIndex,"signature")
             -- Skill Badge
-            gKillerSteamId32 = Scoreboard_GetPlayerData(killerIndex, "SteamId")
-            gKillerSkill = Scoreboard_GetPlayerData(killerIndex, "Skill")
-            gKillerAdagradSum = Scoreboard_GetPlayerData(killerIndex, "AdagradSum")
-            gKillerRookie = Scoreboard_GetPlayerData(killerIndex, "IsRookie")
+            gKillerSteamId32 = Scoreboard_GetPlayerData(killerIndex, "SteamId") or 0
+            gKillerSkill = Scoreboard_GetPlayerData(killerIndex, "Skill") or 0
+            gKillerAdagradSum = Scoreboard_GetPlayerData(killerIndex, "AdagradSum") or 0
+            gKillerRookie = Scoreboard_GetPlayerData(killerIndex, "IsRookie") or false
 
         else -- killerIndex is a techID, or is for a Death Trigger
 

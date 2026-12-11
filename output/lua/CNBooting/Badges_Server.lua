@@ -78,10 +78,6 @@ function Badges_FetchBadges(clientId, response)
                 end
             end
             Server.SendNetworkMessage(client, "BadgeRows", BuildBadgeRowsMessage(badgeid, badgedata.columns), true)
-
-            if (badge == "dev" or badge == "community_dev") then
-                gClientIdDevs[userId] = true
-            end
         end
     end
 
@@ -168,6 +164,10 @@ function Badges_SetBadge(clientId, badgeid, column)
             local badgedata = Badges_GetBadgeData(badgeid)
             if badgedata and badgedata.itemId then
                 columns = badgedata.columns
+
+                if (badgeid == gBadges.dev or badgeid == gBadges.community_dev) then
+                    gClientIdDevs[userId] = true
+                end
             end
         end
 

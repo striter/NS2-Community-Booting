@@ -346,6 +346,7 @@ function Plugin:UpdateClientData(_client, _clientId)        --Split cause connec
         RoundWinCommander = communityData.roundWinCommander or 0,
         MemberLevel = communityData.memberLevel or 0,
         MemberDaysLeft = communityData.memberDaysLeft or 0,
+        Signature = communityData.signature or "",
     }
 
     local hourPlayed = math.floor(syncData.TimePlayed / 60.0)
@@ -1190,22 +1191,28 @@ function Plugin:CreateMessageCommands()
     self:BindCommand( "sh_history", "history", CheckHistory,true )
         :Help( "查询我的社区历史记录." )
 
+    if not CN_SetSignatureMessageRegistered then
+        Shared.RegisterNetworkMessage("SetSignature", { signature = "string (80)" })
+        CN_SetSignatureMessageRegistered = true
+    end
+
     local function SetSignature(_client,_signature)
         if not _client then return end
-        -- An empty argument clears the signature, so it is trimmed and quoted empty strings are dropped too.
         _signature = (_signature or ""):match("^%s*(.-)%s*$")
         if _signature == '""' or _signature == "''" then
             _signature = ""
         end
+        _signature = string.UTF8Sub(_signature, 1, 20)
         local data = GetPlayerData(self,_client:GetUserId())
         data.signature = _signature
         local player = _client:GetControllingPlayer()
         player:SetPlayerExtraData(data)
     end
     
-    self:BindCommand( "sh_signature", "signature", SetSignature,true )
-        :AddParam{ Type = "string", Optional = true, TakeRestOfLine = true, Default = "" }
-        :Help( "设置我的个性签名, 留空则清除. 示例!signature 在吗" )
+    Shine.HookNetworkMessage("SetSignature", function(_client,_message)
+        if not _client or not _message then return end
+        SetSignature(_client,_message.signature)
+    end)
     
     local function EloCheck(_client,_id)
         local target = Shine.AdminGetClientByNS2ID(_client,_id)

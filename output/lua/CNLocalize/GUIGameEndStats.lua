@@ -93,6 +93,9 @@ local kHeaderCoordsMiddle = { 16, 0, 112, 64 }
 local kHeaderCoordsRight = { 113, 0, 128, 64 }
 local kMarineStatsLogo = PrecacheAsset("ui/logo_marine.dds")
 local kAlienStatsLogo = PrecacheAsset("ui/logo_alien.dds")
+local kPlayerSkillIconTexture = PrecacheAsset("ui/skill_tier_icons.dds")
+local kPlayerSkillIconSize = Vector(62, 20, 0)
+local kPlayerSkillIconSizeOverride = Vector(58, 20, 0)
 local kLogoSize
 local kLogoOffset
 local kTeamNameOffset
@@ -119,6 +122,12 @@ local killGraphTable = {}
 local buildingSummaryTable = {}
 local statusSummaryTable = {}
 local techLogTable = {}
+local presGraphTableMarines = {}
+local presGraphTableAliens = {}
+
+-- SteamIds of the longest-serving commanders, captured in ProcessStats for the tech log header badge
+local DIPS_AlienCommID = nil
+local DIPS_MarineCommID = nil
 
 local lastStatsMsg = -100
 local lastGameEnd = 0
@@ -374,6 +383,8 @@ local function CreateScoreboardRow(container, bgColor, textColor, playerName, ki
 	item.background:SetLayer(kGUILayerMainMenu)
 	item.background:SetSize(kRowSize)
 
+	local skillSpacer = 0
+
 	if steamId then
 		item.steamId = steamId
 	end
@@ -386,6 +397,40 @@ local function CreateScoreboardRow(container, bgColor, textColor, playerName, ki
 
 	container:AddChild(item.background)
 
+	if hiveSkill and GetPlayerSkillTier and steamId then
+		local skillIconOverrideSettings = CheckForSpecialBadgeRecipient and CheckForSpecialBadgeRecipient(steamId)
+		local skillIconScale = Client.GetScreenHeight() > 1280 and GUIScale(1) or 1
+
+		item.skillIcon = GUIManager:CreateGraphicItem()
+		item.skillIcon:SetStencilFunc(GUIItem.NotEqual)
+		item.skillIcon:SetAnchor(GUIItem.Left, GUIItem.Center)
+		item.skillIcon:SetPosition(Vector(0, -GUILinearScale(10), 0))
+		item.skillIcon:SetIsVisible(true)
+		item.skillIcon:SetLayer(kGUILayerMainMenu)
+		item.skillIcon.tooltip = string.format(Locale.ResolveString("SKILLTIER_TOOLTIP"), Locale.ResolveString(item.hiveSkillTierName), item.hiveSkillTier)
+
+		if not skillIconOverrideSettings then
+			item.skillIcon:SetTexture(kPlayerSkillIconTexture)
+			item.skillIcon:SetShader("shaders/GUIBasic.surface_shader")
+			if item.hiveSkillTier > 0 then
+				item.skillIcon:SetTexturePixelCoordinates(0, (item.hiveSkillTier + 2) * 32, 100, ((item.hiveSkillTier + 2) + 1) * 32 - 1)
+			else
+				item.skillIcon:SetTexturePixelCoordinates(0, 0, 100, 31)
+			end
+			item.skillIcon:SetSize(kPlayerSkillIconSize * skillIconScale)
+			skillSpacer = kPlayerSkillIconSize.x * skillIconScale
+		else
+			item.skillIcon:SetShader(skillIconOverrideSettings.shader)
+			item.skillIcon:SetTexture(skillIconOverrideSettings.tex)
+			item.skillIcon:SetFloatParameter("frameCount", skillIconOverrideSettings.frameCount)
+			item.skillIcon:SetSize(kPlayerSkillIconSizeOverride * skillIconScale)
+			skillSpacer = kPlayerSkillIconSizeOverride.x * skillIconScale
+			item.skillIcon.tooltip = skillIconOverrideSettings.tooltip .. "\n" .. item.skillIcon.tooltip
+		end
+
+		item.background:AddChild(item.skillIcon)
+	end
+
 	item.playerName = GUIManager:CreateTextItem()
 	item.playerName:SetStencilFunc(GUIItem.NotEqual)
 	item.playerName:SetFontName(kRowFontName)
@@ -394,7 +439,7 @@ local function CreateScoreboardRow(container, bgColor, textColor, playerName, ki
 	GUIMakeFontScale(item.playerName)
 	item.playerName:SetAnchor(GUIItem.Left, GUIItem.Center)
 	item.playerName:SetTextAlignmentY(GUIItem.Align_Center)
-	item.playerName:SetPosition(Vector(kRowPlayerNameOffset, 0, 0))
+	item.playerName:SetPosition(Vector(skillSpacer + kRowPlayerNameOffset, 0, 0))
 	item.playerName:SetText(playerName or "")
 	item.playerName:SetLayer(kGUILayerMainMenu)
 	item.background:AddChild(item.playerName)
@@ -408,7 +453,7 @@ local function CreateScoreboardRow(container, bgColor, textColor, playerName, ki
 		item.commIcon:SetTexture("ui/badges/commander_grey_20.dds")
 		item.commIcon:SetIsVisible(true)
 		item.commIcon:SetSize(GUILinearScale(Vector(20, 20, 0)))
-		item.commIcon:SetPosition(Vector(kRowPlayerNameOffset + playerNameLength, -GUILinearScale(10), 0))
+		item.commIcon:SetPosition(Vector(skillSpacer + kRowPlayerNameOffset + playerNameLength, -GUILinearScale(10), 0))
 		item.commIcon:SetLayer(kGUILayerMainMenu)
 		item.commIcon.tooltip = "指挥时长: " .. timeComm
 		item.background:AddChild(item.commIcon)
@@ -723,10 +768,15 @@ function GUIGameEndStats:CreateTechLogHeader(teamNumber, teamName)
 
 	local color = kMarineStatsColor
 	local teamLogo = kMarineStatsLogo
+	local commander = nil
+	local teamStats = playerStatMap[teamNumber] or {}
 
 	if teamNumber == 2 then
 		color = kAlienStatsColor
 		teamLogo = kAlienStatsLogo
+		commander = DIPS_AlienCommID and teamStats[DIPS_AlienCommID] or nil
+	else
+		commander = DIPS_MarineCommID and teamStats[DIPS_MarineCommID] or nil
 	end
 
 	item.background = GUIManager:CreateGraphicItem()
@@ -799,6 +849,43 @@ function GUIGameEndStats:CreateTechLogHeader(teamNumber, teamName)
 	item.teamNameText:SetPosition(Vector(kLogoSize.x + kTeamNameOffset, kTechLogTitleSize.y/2, 0))
 	item.teamNameText:SetLayer(kGUILayerMainMenu)
 	item.background:AddChild(item.teamNameText)
+
+	-- Commander skill tier badge on the right end of the tech log header
+	if commander then
+		local badgeSize = kPlayerSkillIconSize * (Client.GetScreenHeight() > 1280 and GUIScale(1) or 1)
+
+		item.commBadge = GUIManager:CreateGraphicItem()
+		item.commBadge:SetStencilFunc(GUIItem.NotEqual)
+		item.commBadge:SetAnchor(GUIItem.Right, GUIItem.Center)
+		item.commBadge:SetIsVisible(true)
+		item.commBadge:SetLayer(kGUILayerMainMenu)
+		item.commBadge:SetSize(badgeSize)
+		item.commBadge:SetPosition(Vector(-(kLogoOffset + badgeSize.x), -badgeSize.y/2, 0))
+		item.commBadge:SetShader("shaders/GUIBasic.surface_shader")
+		item.commBadge:SetTexture(kPlayerSkillIconTexture)
+
+		local commSkill = teamNumber == 2 and commander.commanderSkillAlien or commander.commanderSkillMarine
+		local skillTier, skillTierName = GetPlayerSkillTier(commSkill, commander.isRookie)
+		-- Commander rows sit 8 rows below the player rows in the shared skill tier atlas (tier -2..7 -> row 8..17)
+		local textureIndex = skillTier + 10
+		item.commBadge:SetTexturePixelCoordinates(0, textureIndex * 32, 100, (textureIndex + 1) * 32 - 1)
+		item.commBadge.tooltip = string.format(Locale.ResolveString("SKILLTIER_TOOLTIP"), Locale.ResolveString(skillTierName), skillTier)
+		item.background:AddChild(item.commBadge)
+
+		item.commNameText = GUIManager:CreateTextItem()
+		item.commNameText:SetStencilFunc(GUIItem.NotEqual)
+		item.commNameText:SetFontName(kRowFontName)
+		item.commNameText:SetColor(Color(1, 1, 1, 0.8))
+		item.commNameText:SetScale(scaledVector)
+		GUIMakeFontScale(item.commNameText)
+		item.commNameText:SetAnchor(GUIItem.Right, GUIItem.Center)
+		item.commNameText:SetTextAlignmentX(GUIItem.Align_Max)
+		item.commNameText:SetTextAlignmentY(GUIItem.Align_Center)
+		item.commNameText:SetText(commander.playerName or "")
+		item.commNameText:SetPosition(Vector(-(kLogoOffset + badgeSize.x + GUILinearScale(6)), 0, 0))
+		item.commNameText:SetLayer(kGUILayerMainMenu)
+		item.background:AddChild(item.commNameText)
+	end
 
 	item.tableBackground = GUIManager:CreateGraphicItem()
 	item.tableBackground:SetStencilFunc(GUIItem.NotEqual)
@@ -1369,6 +1456,32 @@ function GUIGameEndStats:Initialize()
 	self.rtGraphText:SetLayer(kGUILayerMainMenu)
 	self.rtGraphTextShadow:AddChild(self.rtGraphText)
 
+	self.presGraphTextShadow = GUIManager:CreateTextItem()
+	self.presGraphTextShadow:SetStencilFunc(GUIItem.NotEqual)
+	self.presGraphTextShadow:SetFontName(kTitleFontName)
+	self.presGraphTextShadow:SetColor(Color(0,0,0,1))
+	self.presGraphTextShadow:SetScale(scaledVector)
+	GUIMakeFontScale(self.presGraphTextShadow)
+	self.presGraphTextShadow:SetIsVisible(false)
+	self.presGraphTextShadow:SetText("资源图表")
+	self.presGraphTextShadow:SetAnchor(GUIItem.Left, GUIItem.Top)
+	self.presGraphTextShadow:SetTextAlignmentX(GUIItem.Align_Center)
+	self.presGraphTextShadow:SetLayer(kGUILayerMainMenu)
+	self.background:AddChild(self.presGraphTextShadow)
+
+	self.presGraphText = GUIManager:CreateTextItem()
+	self.presGraphText:SetStencilFunc(GUIItem.NotEqual)
+	self.presGraphText:SetFontName(kTitleFontName)
+	self.presGraphText:SetColor(Color(1,1,1,1))
+	self.presGraphText:SetScale(scaledVector)
+	GUIMakeFontScale(self.presGraphText)
+	self.presGraphText:SetText("资源图表")
+	self.presGraphText:SetAnchor(GUIItem.Left, GUIItem.Top)
+	self.presGraphText:SetTextAlignmentX(GUIItem.Align_Center)
+	self.presGraphText:SetPosition(Vector(-kTextShadowOffset, -kTextShadowOffset, 0))
+	self.presGraphText:SetLayer(kGUILayerMainMenu)
+	self.presGraphTextShadow:AddChild(self.presGraphText)
+
 	self.killGraphTextShadow = GUIManager:CreateTextItem()
 	self.killGraphTextShadow:SetStencilFunc(GUIItem.NotEqual)
 	self.killGraphTextShadow:SetFontName(kTitleFontName)
@@ -1410,6 +1523,7 @@ function GUIGameEndStats:Initialize()
 	self.hiveSkillGraphs = {}
 	self.rtGraphs = {}
 	self.killGraphs = {}
+	self.presGraphs = {}
 
 	self.hiveSkillGraph = LineGraph()
 	self.hiveSkillGraph:Initialize()
@@ -1452,6 +1566,25 @@ function GUIGameEndStats:Initialize()
 	self.killGraph:StartLine(kTeam1Index, kBlueColor)
 	self.killGraph:StartLine(kTeam2Index, kRedColor)
 
+	self.presGraph = LineGraph()
+	self.presGraph:Initialize()
+	self.presGraph:SetAnchor(GUIItem.Middle, GUIItem.Top)
+	self.presGraph:SetSize(rtGraphSize)
+	self.presGraph:SetYGridSpacing(1)
+	self.presGraph:SetIsVisible(false)
+	self.presGraph:SetXAxisIsTime(true)
+	self.presGraph:ExtendXAxisToBounds(true)
+	self.presGraph:GiveParent(self.background)
+	self.presGraph:SetStencilFunc(GUIItem.NotEqual)
+
+	self.presGraph:StartLine(1, kBlueColor)
+	self.presGraph:StartLine(3, kRedColor)
+	self.presGraph:StartLine(2, Color(0.12, 0.30, 0.66, 1))
+	self.presGraph:StartLine(4, Color(0.66, 0.2, 0.2, 1))
+
+	self.presGraphText.tooltip = "异形：\n橙色：当前存活生命体的个人资源\n红色：未使用的个人资源 + 当前存活生命体的个人资源\n\n陆战队：\n浅蓝：陆战队员或地面上的现有装备\n蓝色：未使用的个人资源 + 陆战队员或地面上的现有装备"
+	self.presGraph.graphBackground.tooltip = self.presGraphText.tooltip
+
 	self.builtRTsComp =  ComparisonBarGraph()
 	self.builtRTsComp:Initialize()
 	self.builtRTsComp:SetAnchor(GUIItem.Middle, GUIItem.Top)
@@ -1469,6 +1602,15 @@ function GUIGameEndStats:Initialize()
 	self.lostRTsComp:SetStencilFunc(GUIItem.NotEqual)
 	self.lostRTsComp:SetTitle("资源塔流失")
 	self.lostRTsComp:GiveParent(self.background)
+
+	self.avgRTsComp =  ComparisonBarGraph()
+	self.avgRTsComp:Initialize()
+	self.avgRTsComp:SetAnchor(GUIItem.Middle, GUIItem.Top)
+	self.avgRTsComp:SetSize(comparisonSize)
+	self.avgRTsComp:SetValues(0,0)
+	self.avgRTsComp:SetStencilFunc(GUIItem.NotEqual)
+	self.avgRTsComp:SetTitle("平均资源塔")
+	self.avgRTsComp:GiveParent(self.background)
 
 	self.killComparison =  ComparisonBarGraph()
 	self.killComparison:Initialize()
@@ -1519,13 +1661,21 @@ function GUIGameEndStats:Uninitialize()
 	end
 
 	GUI.DestroyItem(self.background)
+	self.background = nil
 	GUI.DestroyItem(self.header)
+	self.header = nil
 	GUI.DestroyItem(self.sliderBarBg)
+	self.sliderBarBg = nil
 	GUI.DestroyItem(self.contentBackground)
+	self.contentBackground = nil
 	GUI.DestroyItem(self.contentStencil)
+	self.contentStencil = nil
 
 	GetGUIManager():DestroyGUIScript(self.actionIconGUI)
 	self.actionIconGUI = nil
+
+	GetGUIManager():DestroyGUIScript(self.hoverMenu)
+	self.hoverMenu = nil
 end
 
 function GUIGameEndStats:SetIsVisible(visible)
@@ -1544,6 +1694,9 @@ function GUIGameEndStats:SetIsVisible(visible)
 		self.slideOffset = 0
 
 		if not visible then
+			self.mousePressed = false
+			self.isDragging = false
+			self.lastRow = nil
 			self.hoverMenu:Hide()
 			self.tooltip:Hide(0)
 		else
@@ -1650,6 +1803,7 @@ function GUIGameEndStats:RepositionStats()
 	self.rtGraph:SetIsVisible(showRTGraph)
 	self.builtRTsComp:SetIsVisible(showRTGraph)
 	self.lostRTsComp:SetIsVisible(showRTGraph)
+	self.avgRTsComp:SetIsVisible(showRTGraph)
 	if showRTGraph then
 		self.rtGraphTextShadow:SetPosition(Vector((kTitleSize.x-GUILinearScale(32))/2, yPos, 0))
 		yPos = yPos + GUILinearScale(32)
@@ -1661,6 +1815,9 @@ function GUIGameEndStats:RepositionStats()
 		yPos = yPos + comparisonSize.y + GUILinearScale(48)
 
 		self.lostRTsComp:SetPosition(Vector((kTitleSize.x-comparisonSize.x-rtGraphPadding)/2, yPos, 0))
+		yPos = yPos + comparisonSize.y + GUILinearScale(48)
+
+		self.avgRTsComp:SetPosition(Vector((kTitleSize.x-comparisonSize.x-rtGraphPadding)/2, yPos, 0))
 		yPos = yPos + comparisonSize.y + GUILinearScale(48)
 	end
 
@@ -1690,6 +1847,17 @@ function GUIGameEndStats:RepositionStats()
 		yPos = yPos + rtGraphSize.y + GUILinearScale(72)
 	end
 
+	local showPresGraph = #self.presGraphs > 0
+	self.presGraphTextShadow:SetIsVisible(showPresGraph)
+	self.presGraph:SetIsVisible(showPresGraph)
+	if showPresGraph then
+		self.presGraphTextShadow:SetPosition(Vector((kTitleSize.x-GUILinearScale(32))/2, yPos, 0))
+		yPos = yPos + GUILinearScale(32)
+
+		self.presGraph:SetPosition(Vector((kTitleSize.x-rtGraphSize.x)/2, yPos, 0))
+		yPos = yPos + rtGraphSize.y + GUILinearScale(72)
+	end
+
 	self.contentSize = math.max(self.contentSize, yPos)
 end
 
@@ -1712,7 +1880,10 @@ local function CheckRowHighlight(self, row, mouseX, mouseY)
 		local color = row.originalColor * 0.75
 		row.background:SetColor(color)
 
-		if row.commIcon and row.commIcon.tooltip and GUIItemContainsPoint(row.commIcon, mouseX, mouseY) then
+		if row.skillIcon and row.skillIcon.tooltip and GUIItemContainsPoint(row.skillIcon, mouseX, mouseY) then
+			self.tooltip:SetText(row.skillIcon.tooltip)
+			self.tooltip:Show()
+		elseif row.commIcon and row.commIcon.tooltip and GUIItemContainsPoint(row.commIcon, mouseX, mouseY) then
 			self.tooltip:SetText(row.commIcon.tooltip)
 			self.tooltip:Show()
 		else
@@ -1799,6 +1970,7 @@ function GUIGameEndStats:UpdateRowHighlight()
 	if not self.hoverMenu.background:GetIsVisible() then
 		self.lastRow = nil
 		highlightedField = nil
+		local hoveredPresGraph = self.presGraph.graphBackground:GetIsVisible() and GUIItemContainsPoint(self.presGraph.graphBackground, mouseX, mouseY)
 		for index, row in ipairs(self.team1UI.playerRows) do
 			if index == 1 then
 				local highlightColor = kMarineHeaderRowTextHighlightColor
@@ -1838,7 +2010,10 @@ function GUIGameEndStats:UpdateRowHighlight()
 			end
 		end
 
-		if self.lastRow == nil then
+		if hoveredPresGraph then
+			self.tooltip:SetText(self.presGraphText.tooltip)
+			self.tooltip:Show()
+		elseif self.lastRow == nil then
 			self.tooltip:Hide()
 		end
 
@@ -1919,6 +2094,25 @@ function GUIGameEndStats:UpdateVisibleUI()
 	self:UpdateSlidebar()
 
 	self:UpdateCloseButton()
+end
+
+local function ResetPendingStats()
+	finalStatsTable = {}
+	playerStatMap = {}
+	avgAccTable = {}
+	miscDataTable = {}
+	cardsTable = {}
+	hiveSkillGraphTable = {}
+	rtGraphTable = {}
+	commanderStats = nil
+	killGraphTable = {}
+	buildingSummaryTable = {}
+	statusSummaryTable = {}
+	techLogTable = {}
+	presGraphTableMarines = {}
+	presGraphTableAliens = {}
+	DIPS_AlienCommID = nil
+	DIPS_MarineCommID = nil
 end
 
 -- Todo: Split this monster into submethods
@@ -2094,9 +2288,11 @@ function GUIGameEndStats:ProcessStats()
 		if isMarine and message.minutesComm > team1CommTime then
 			team1Comm = playerCount+1
 			team1CommTime = message.minutesComm
+			DIPS_MarineCommID = message.steamId
 		elseif not isMarine and message.minutesComm > team2CommTime then
 			team2Comm = playerCount+1
 			team2CommTime = message.minutesComm
+			DIPS_AlienCommID = message.steamId
 		end
 	end
 
@@ -2459,6 +2655,9 @@ function GUIGameEndStats:ProcessStats()
 		self.builtRTsComp:SetValues(miscDataTable.marineRTsBuilt, miscDataTable.alienRTsBuilt)
 		self.lostRTsComp:SetValues(miscDataTable.marineRTsLost, miscDataTable.alienRTsLost)
 
+		local marineAvgRTs, alienAvgRTs = CalculateAverageRTs(rtGraphTable, miscDataTable.gameLengthMinutes)
+		self.avgRTsComp:SetValues(Round(marineAvgRTs, 2), Round(alienAvgRTs, 2))
+
 		if miscDataTable.marineRTsBuilt > 0 then
 			self.builtRTsComp:SetLeftText("(" .. printNum(miscDataTable.marineRTsBuilt/miscDataTable.gameLengthMinutes) .. "/分钟)  " .. tostring(miscDataTable.marineRTsBuilt))
 		end
@@ -2513,22 +2712,126 @@ function GUIGameEndStats:ProcessStats()
 		end
 	end
 
+	local function getPresGraphPoints(teamNumber, presTable, graphCeiling, equippedGraph, totalGraph)
+		table.sort(presTable, function(a, b)
+			return a.gameMinute < b.gameMinute
+		end)
+
+		local nextGameSecond
+		local gameLength = miscDataTable.gameLengthMinutes
+
+		-- Caps the number of drawn points at roughly 1600 regardless of round length
+		local graphSkipFrequency = math.ceil(gameLength / 20)
+
+		local projectedPoint = {}
+		projectedPoint.resGain = 0
+
+		for i = 1, #presTable do
+			local entry = presTable[i]
+			local gameSecond = entry.gameMinute * 60
+
+			if i == 1 or i % graphSkipFrequency == 0 then
+				if i ~= 1 then
+					table.insert(equippedGraph, Vector(gameSecond, projectedPoint.presEquipped, 0))
+					table.insert(totalGraph, Vector(gameSecond, projectedPoint.presEquipped + projectedPoint.presUnused + projectedPoint.resGain, 0))
+				end
+				table.insert(equippedGraph, Vector(gameSecond, entry.presEquipped, 0))
+				table.insert(totalGraph, Vector(gameSecond, entry.presEquipped + entry.presUnused, 0))
+
+				projectedPoint.presEquipped = entry.presEquipped
+				projectedPoint.presUnused = entry.presUnused
+				graphCeiling = math.max(graphCeiling, projectedPoint.presEquipped + projectedPoint.presUnused + projectedPoint.resGain)
+				projectedPoint.resGain = 0
+			end
+
+			if presTable[i + 1] == nil then
+				nextGameSecond = miscDataTable.gameLengthMinutes * 60
+			else
+				nextGameSecond = presTable[i + 1].gameMinute * 60
+			end
+			local timeBetweenPoints = nextGameSecond - gameSecond
+
+			local resGain = entry.rtAmount * entry.playerCount * kPlayerResPerInterval * timeBetweenPoints / kResourceTowerResourceInterval
+			projectedPoint.resGain = projectedPoint.resGain + resGain
+		end
+
+		if nextGameSecond then
+			table.insert(equippedGraph, Vector(nextGameSecond, projectedPoint.presEquipped, 0))
+			table.insert(totalGraph, Vector(nextGameSecond, projectedPoint.presEquipped + projectedPoint.presUnused + projectedPoint.resGain, 0))
+		end
+
+		return graphCeiling
+	end
+
+	self.presGraphs = {}
+	if #presGraphTableMarines > 0 and #presGraphTableAliens > 0 then
+		self.presGraphs[1] = {}
+		self.presGraphs[2] = {}
+		self.presGraphs[3] = {}
+		self.presGraphs[4] = {}
+		local graphCeiling = 0
+
+		graphCeiling = getPresGraphPoints(1, presGraphTableMarines, graphCeiling, self.presGraphs[1], self.presGraphs[2])
+		graphCeiling = getPresGraphPoints(2, presGraphTableAliens, graphCeiling, self.presGraphs[3], self.presGraphs[4])
+
+		self.presGraph:SetPoints(1, self.presGraphs[1])
+		self.presGraph:SetPoints(2, self.presGraphs[2])
+		self.presGraph:SetPoints(3, self.presGraphs[3])
+		self.presGraph:SetPoints(4, self.presGraphs[4])
+
+		local yGridSpacing = graphCeiling <= 200 and 25 or graphCeiling <= 500 and 50 or 100
+		local maxYBounds = math.ceil(graphCeiling / yGridSpacing) * yGridSpacing
+		self.presGraph:SetYBounds(0, maxYBounds, true)
+		self.presGraph:SetYGridSpacing(yGridSpacing)
+
+		local gameLength = miscDataTable.gameLengthMinutes * 60
+		local xSpacing = GetXSpacing(gameLength)
+		self.presGraph:SetXBounds(0, gameLength)
+		self.presGraph:SetXGridSpacing(xSpacing)
+	end
+
 	self:RepositionStats()
 
 	pcall(self.SaveLastRoundStats, self)
 
-	finalStatsTable = {}
-	playerStatMap = {}
-	avgAccTable = {}
-	miscDataTable = {}
-	cardsTable = {}
-	hiveSkillGraphTable = {}
-	rtGraphTable = {}
-	commanderStats = nil
-	killGraphTable = {}
-	buildingSummaryTable = {}
-	statusSummaryTable = {}
-	techLogTable = {}
+	ResetPendingStats()
+end
+
+function CalculateAverageRTs(rtGraphTable, gameLengthMinutes)
+	if gameLengthMinutes <= 0 then
+		return 0, 0
+	end
+
+	local teamRTs = {0, 0}
+	local lastRTCount = {0, 0}
+	local lastTimeStamp = {0, 0}
+
+	table.sort(rtGraphTable, function(a, b)
+		return a.gameMinute < b.gameMinute
+	end)
+
+	for _, entry in ipairs(rtGraphTable) do
+		local teamNumber = entry.teamNumber
+		local timeElapsed = entry.gameMinute - lastTimeStamp[teamNumber]
+
+		teamRTs[teamNumber] = teamRTs[teamNumber] + (lastRTCount[teamNumber] * timeElapsed)
+
+		if entry.destroyed then
+			lastRTCount[teamNumber] = lastRTCount[teamNumber] - 1
+		else
+			lastRTCount[teamNumber] = lastRTCount[teamNumber] + 1
+		end
+
+		lastTimeStamp[teamNumber] = entry.gameMinute
+	end
+
+	for team = 1, 2 do
+		local remainingTime = gameLengthMinutes - lastTimeStamp[team]
+		teamRTs[team] = teamRTs[team] + (lastRTCount[team] * remainingTime)
+		teamRTs[team] = teamRTs[team] / gameLengthMinutes
+	end
+
+	return teamRTs[1], teamRTs[2]
 end
 
 function GUIGameEndStats:Update()
@@ -2543,7 +2846,12 @@ function GUIGameEndStats:Update()
 
 	-- Enough time has passed, so let's process the stats we received
 	if Shared.GetTime() > lastStatsMsg + kMaxAppendTime and (#finalStatsTable > 0 or #cardsTable > 0 or #miscDataTable > 0) and gameInfo then
-		self:ProcessStats()
+		local ok, err = xpcall(self.ProcessStats, debug.traceback, self)
+		if not ok then
+			Shared.Message("GUIGameEndStats:ProcessStats failed: " .. tostring(err))
+		end
+		-- Always drop the queue so a broken round cannot re-enter this block every frame
+		ResetPendingStats()
 	end
 
 	-- Automatic data display on round end
@@ -2853,6 +3161,34 @@ local function CHUDSetKillGraph(message)
 	lastStatsMsg = Shared.GetTime()
 end
 
+local function CHUDSetPresGraphData(message)
+	if message and message.data and message.teamNumber then
+		local target
+		if message.teamNumber == kMarineTeamType then
+			target = presGraphTableMarines
+		elseif message.teamNumber == kAlienTeamType then
+			target = presGraphTableAliens
+		end
+
+		if target then
+			for entry in string.gmatch(message.data, "[^;]+") do
+				local minuteStr, unusedStr, equippedStr, rtStr, playersStr = string.match(entry, "([^,]+),([^,]+),([^,]+),([^,]+),([^,]+)")
+				if minuteStr and unusedStr and equippedStr and rtStr and playersStr then
+					table.insert(target, {
+						gameMinute = tonumber(minuteStr),
+						presUnused = tonumber(unusedStr),
+						presEquipped = tonumber(equippedStr),
+						rtAmount = tonumber(rtStr),
+						playerCount = tonumber(playersStr)
+					})
+				end
+			end
+		end
+	end
+
+	lastStatsMsg = Shared.GetTime()
+end
+
 local function CHUDSetBuildingSummary(message)
 	if message and message.techId then
 		local entry = {}
@@ -3108,5 +3444,6 @@ Client.HookNetworkMessage("GlobalCommStats", CHUDSetGlobalCommStats)
 Client.HookNetworkMessage("HiveSkillGraph", CHUDSetHiveSkillGraph)
 Client.HookNetworkMessage("RTGraph", CHUDSetRTGraph)
 Client.HookNetworkMessage("KillGraph", CHUDSetKillGraph)
+Client.HookNetworkMessage("presGraphData", CHUDSetPresGraphData)
 Client.HookNetworkMessage("TechLog", CHUDSetTechLog)
 Client.HookNetworkMessage("BuildingSummary", CHUDSetBuildingSummary)

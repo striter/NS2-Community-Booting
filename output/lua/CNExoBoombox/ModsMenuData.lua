@@ -23,14 +23,16 @@ local kTrackPaneRightGutter = 40
 local kTrackNameMaxChars = 56
 local kFallbackRowHeight = 78
 local kTrackFontFamily = "BBTrack"
+local kIconFontFamily = "BBIcon"
 local kTrackFontActualSize = 33
 local kTrackFont = { family = kTrackFontFamily, size = 58 }
 local kCategoryFont = { family = kTrackFontFamily, size = 84 }
 local kCategoryInnerPadding = Vector(28, 18, 0)
 local kCategoryBoxPadding = Vector(8, 6, 0)
 local kTitleFont = { family = kTrackFontFamily, size = 72 }
-local kStopIconFont = { family = kTrackFontFamily, size = 160 }
-local kSkipIconFont = { family = kTrackFontFamily, size = 120 }
+local kStopIconFont = { family = kIconFontFamily, size = 264 }
+local kSkipIconFont = { family = kIconFontFamily, size = 176 }
+local kVolumeIconFont = { family = kIconFontFamily, size = 176 }
 local kStopIconScale = 0.32
 local kStopIconWidth = 64
 local kStopIconSpacing = 12
@@ -77,6 +79,9 @@ local function EnsureTrackFont()
 	end
 	RegisterFontFamily(kTrackFontFamily, {
 		{ font = PrecacheAsset("fonts/AgencyFB_medium.fnt"), size = kTrackFontActualSize },
+	})
+	RegisterFontFamily(kIconFontFamily, {
+		{ font = PrecacheAsset("fonts/Hack_30.fnt"), size = 30 },
 	})
 	g_BBTrackFontReady = true
 end
@@ -723,8 +728,8 @@ local function GetContent()
 						if self.leftSideHolder then
 							self.leftSideHolder:SetVisible(false)
 						end
-						local icon = CreateGUIObject("boomboxLocalVolumeIcon", GUIMenuText, self, { text = "♫" })
-						icon:SetFont(kStopIconFont)
+						local icon = CreateGUIObject("boomboxLocalVolumeIcon", GUIMenuText, self, { text = "♪" })
+						icon:SetFont(kVolumeIconFont)
 						icon:SetScale(kStopIconScale, kStopIconScale)
 						icon:SetColor(MenuStyle.kOptionHeadingColor)
 						icon:AlignLeft()

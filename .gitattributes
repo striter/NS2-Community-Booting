@@ -1,2 +1,4 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+.qoder/docs/** text eol=crlf
+.qoder/skills/** text eol=lf

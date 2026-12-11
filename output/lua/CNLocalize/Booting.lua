@@ -68,6 +68,69 @@ if Client then
     end
     Locale.ResolveString = CNLocalizeResolve
 
+    local baseTryResolveString = Locale.TryResolveString
+    local function CNLocalizeTryResolve(input)
+        if input then
+            local resolvedString = IsChineseLocalization() and rawget(Locale.kTranslateMessage, input) or nil
+            resolvedString = resolvedString or rawget(Locale.kLocales, input)
+            if resolvedString then
+                return true, resolvedString
+            end
+        end
+        if baseTryResolveString then
+            return baseTryResolveString(input)
+        end
+        return false, nil
+    end
+    Locale.TryResolveString = CNLocalizeTryResolve
+
+    local function TryLocalizedName(localeKey)
+        local resolvedName = CNLocalizeResolve(localeKey)
+        if type(resolvedName) ~= "string" or resolvedName == localeKey or resolvedName == "NO STRING" then
+            return nil
+        end
+        return resolvedName
+    end
+
+    local function ResolveMissingDisplayKey(rawKey)
+        local resolvedName = TryLocalizedName(rawKey)
+        if resolvedName then
+            return resolvedName
+        end
+        -- Enum names arrive in camel case while locale keys use upper snake case.
+        local snakeKey = string.upper((string.gsub(rawKey, "(%l)(%u)", "%1_%2")))
+        if snakeKey ~= rawKey then
+            resolvedName = TryLocalizedName(snakeKey)
+            if resolvedName then
+                return resolvedName
+            end
+            local bareKey = (string.gsub(snakeKey, "_", ""))
+            resolvedName = TryLocalizedName(bareKey)
+            if resolvedName then
+                return resolvedName
+            end
+        end
+        return rawKey
+    end
+
+    local function StripMissingDisplayPrefix(displayName)
+        if type(displayName) ~= "string" or string.byte(displayName) ~= 35 then
+            return displayName
+        end
+        return ResolveMissingDisplayKey(string.sub(displayName, 2))
+    end
+
+    local baseGetDisplayNameForTechId = GetDisplayNameForTechId
+    function GetDisplayNameForTechId(techId, defaultText)
+        return StripMissingDisplayPrefix(baseGetDisplayNameForTechId(techId, defaultText))
+    end
+
+    local baseGetDisplayNameForAlert = GetDisplayNameForAlert
+    function GetDisplayNameForAlert(techId, defaultText)
+        return StripMissingDisplayPrefix(baseGetDisplayNameForAlert(techId, defaultText))
+    end
+
+    ModLoader.SetupFileHook("lua/Hud2/topBar/GUIHudRTCount.lua", "lua/CNLocalize/Hud2/GUIHudRTCount.lua", "post")
     ModLoader.SetupFileHook("lua/GUIMinimap.lua", "lua/CNLocalize/GUIMinimap.lua", "post")
     ModLoader.SetupFileHook("lua/GUIUnitStatus.lua", "lua/CNLocalize/GUIUnitStatus.lua", "replace")
     ModLoader.SetupFileHook("lua/Player_Client.lua", "lua/CNLocalize/Player_Client.lua", "post")
@@ -80,6 +143,10 @@ if Client then
 
     -- Name Fix
     ModLoader.SetupFileHook("lua/menu2/MenuUtilities.lua", "lua/CNLocalize/MenuUtilities.lua", "post")
+
+    Script.Load("lua/CNLocalize/Signature.lua")
+    ModLoader.SetupFileHook("lua/menu2/MenuData.lua", "lua/CNLocalize/MenuData.lua", "post")
+    ModLoader.SetupFileHook("lua/menu2/NavBar/Screens/Options/GUIMenuOptions.lua", "lua/CNLocalize/GUI/GUIMenuOptions.lua", "post")
 
     --Additional Localizes
     ModLoader.SetupFileHook("lua/GUIGameEndStats.lua", "lua/CNLocalize/GUIGameEndStats.lua", "replace" )

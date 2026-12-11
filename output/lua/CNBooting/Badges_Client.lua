@@ -49,6 +49,12 @@ Client.HookNetworkMessage("DisplayBadge",
 
         ClientId2Badges[msg.clientId][msg.column] = msg.badge
 
+        -- GUIItem:SetTexture blocks until the file is loaded; start the load before the scoreboard needs it
+        local data = Badges_GetBadgeData(msg.badge)
+        if data and data.scoreboardTexture then
+            PrecacheAsset(data.scoreboardTexture)
+        end
+
         --reset textures
         textures[msg.clientId] = nil
         badgeNames[msg.clientId] = nil
@@ -132,26 +138,36 @@ function Badges_GetBadgeTextures( clientId, usecase )
 
     local badges = ClientId2Badges[clientId]
     if badges then
-        if not textures[clientId] then
-            textures[clientId] = {}
-            badgeNames[clientId] = {}
-            badgeColumns[clientId] = {}
+        local textureTyp = usecase == "scoreboard" and "scoreboardTexture" or "unitStatusTexture"
+        local clientTextures = textures[clientId]
+        if not clientTextures then
+            clientTextures = {}
+            textures[clientId] = clientTextures
+        end
+
+        if not clientTextures[textureTyp] then
+            local typTextures = {}
+            local names = {}
+            local columns = {}
             local column = 0
             local count = 0
             for _, badge in ipairs(badges) do
                 local data = Badges_GetBadgeData(badge)
-                local textureTyp = usecase == "scoreboard" and "scoreboardTexture" or "unitStatusTexture"
                 column = column + 1
-                if data then
+                if data and data[textureTyp] then
                     count = count + 1
-                    textures[clientId][count] = data[textureTyp]
-                    badgeNames[clientId][count] = data.name
-                    badgeColumns[clientId][count] = column
+                    typTextures[count] = data[textureTyp]
+                    names[count] = data.name
+                    columns[count] = column
                 end
             end
+
+            clientTextures[textureTyp] = typTextures
+            badgeNames[clientId] = names
+            badgeColumns[clientId] = columns
         end
 
-        return textures[clientId], badgeNames[clientId], badgeColumns[clientId]
+        return clientTextures[textureTyp], badgeNames[clientId], badgeColumns[clientId]
     else
         return {}, {}
     end

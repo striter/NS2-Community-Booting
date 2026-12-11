@@ -581,6 +581,10 @@ function GUIScoreboard:Uninitialize()
 
 end
 
+local function GetOpenUpdateInterval(self)
+    return (self.mouseVisible or MouseTracker_GetIsVisible()) and 0 or GUIManager.kUpdateInterval
+end
+
 local function SetMouseVisible(self, setVisible)
 
     if self.mouseVisible ~= setVisible then
@@ -590,6 +594,10 @@ local function SetMouseVisible(self, setVisible)
         MouseTracker_SetIsVisible(self.mouseVisible, "ui/Cursor_MenuDefault.dds", true)
         if self.mouseVisible then
             self.clickForMouseBackground:SetIsVisible(false)
+        end
+
+        if self.visible then
+            self.updateInterval = GetOpenUpdateInterval(self)
         end
 
     end
@@ -803,12 +811,15 @@ function GUIScoreboard:Update(deltaTime)
             self.slidePercentage = 0
             local teamNumber = Client.GetLocalPlayer():GetTeamNumber()
             if showSlidebar and teamNumber ~= 3 and self.centerOnPlayer then
-                local player = self.playerHighlightItem:GetParent()
-                local playerItem = player:GetPosition().y
-                local teamItem = player:GetParent() and player:GetParent():GetPosition().y or 0
-                local playerPos = playerItem + teamItem + GUIScoreboard.kPlayerItemHeight
-                if playerPos > displaySpace then
-                    self.slidePercentage = math.max(0, math.min((playerPos / contentYSize * 100), 100))
+                -- The highlight item is only parented once a player row has been highlighted.
+                local player = self.playerHighlightItem and self.playerHighlightItem:GetParent()
+                if player then
+                    local playerItem = player:GetPosition().y
+                    local teamItem = player:GetParent() and player:GetParent():GetPosition().y or 0
+                    local playerPos = playerItem + teamItem + GUIScoreboard.kPlayerItemHeight
+                    if playerPos > displaySpace then
+                        self.slidePercentage = math.max(0, math.min((playerPos / contentYSize * 100), 100))
+                    end
                 end
             end
         end
@@ -1765,7 +1776,7 @@ function GUIScoreboard:SendKeyEvent(key, down)
         if not self.visible then
             self.hoverMenu:Hide()
         else
-            self.updateInterval = 0
+            self.updateInterval = GetOpenUpdateInterval(self)
         end
     end
 

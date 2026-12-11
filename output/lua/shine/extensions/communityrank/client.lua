@@ -33,6 +33,9 @@ Shine.HookNetworkMessage( "Shine_CommunityTier", function( Message )
     --Shared.Message(string.format("[CNCT] Tier Set %i|%i|%i|%i|%i|%i|%i",
     --        Message.Tier,Message.TimePlayed,Message.RoundWin,Message.TimePlayedCommander,Message.RoundWinCommander,Message.MemberLevel,Message.MemberDaysLeft ))
 
+    Client.SetOptionString("CN_Signature", Message.Signature or "")
+    if UpdateSignatureWidget then UpdateSignatureWidget() end
+
     local skillTierIcon = GetMainMenu().navBar.playerScreen.skillTierIcon
     local isRookie = skillTierIcon:GetIsRookie()
     local skill = skillTierIcon:GetSkill()

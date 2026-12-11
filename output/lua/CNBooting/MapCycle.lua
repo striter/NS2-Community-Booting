@@ -176,11 +176,15 @@ local function StartMap(map, mapCycle)
     local mods = { }
     mapCycle = mapCycle or MapCycle_GetLatestValidConfig()
     
-    -- Copy the global defined mods.
-    if type(mapCycle.mods) == "table" then
+    -- A listen server keeps the mods the host picked; MapCycle.json mods are dedicated-server config.
+    if Server.GetNumActiveMods and not Server.IsDedicated() then
+        for i = 1, Server.GetNumActiveMods() do
+            table.insert(mods, Server.GetActiveModId(i))
+        end
+    elseif type(mapCycle.mods) == "table" then
         for m = 1, #mapCycle.mods do
             local modId = mapCycle.mods[m]
-            if checkModId(modId) then
+            if checkModId(modId) then 
                 table.insert(mods, modId)
             else
                 Log("Invalid ModID or ModID data-type found, skipped mounting for index: %d", m)

@@ -6,4 +6,6 @@ CNBoomBox/fmod_designer.log
 output/sound/CNTaunts_bank.fsb
 output/sound/CNBoomBox_bank.fsb
 *.ps1
+# skill 目录里的 scripts\*.ps1 是常驻工具库，必须随仓库走；上面那条只针对散落的临时脚本
+!.qoder/skills/**/scripts/*.ps1
 *.tmp
