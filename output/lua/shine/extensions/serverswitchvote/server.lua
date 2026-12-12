@@ -80,14 +80,19 @@ end
 function Plugin:ProcessRecallPenalty( Client )
 
 	local recallPenaltyCount = self.RedirHistory.RecallPenaltyCount or 0
+
 	if recallPenaltyCount <= 0 then return end
 
 	local id = Client:GetUserId()
-	if not table.contains(self.RedirHistory.Clients,id) then return end
+	if not self.RedirHistory.Clients or not table.contains(self.RedirHistory.Clients,id) then return end
 	table.removevalue(self.RedirHistory.Clients,id)
 	Shine:Print( "[SSV] %s<%s> Penalty Proceed", true, Shine.GetClientInfo( Client ) , IPAddressToString( Server.GetClientAddress( Client ) )  )
 
-	local index = self.Config.RecallPenalty.Count - recallPenaltyCount
+	local cpEnabled, communityPrewarm = Shine:IsExtensionEnabled( "communityprewarm" )
+	if cpEnabled and communityPrewarm then
+		communityPrewarm:RevokeLateGameAward(id,"蹭车回流")
+	end
+
 	Shared.ConsoleCommand(string.format("sh_rep_delta %s %s %s",id, self.Config.RecallPenalty.Reputation,"蹭车回流惩罚"))
 	Shared.ConsoleCommand(string.format("sh_prewarm_delta %s %s %s",id, self.Config.RecallPenalty.Credit,"蹭车回流惩罚"))
 	self.RedirHistory.RecallPenaltyCount = recallPenaltyCount - 1
@@ -360,5 +365,45 @@ function Plugin:CreateCommands()
 	self:BindCommand( "sh_redir_player", "redir_player", AdminRedirectClient)
 		:AddParam{ Type = "steamid" }
 		:Help("使这名玩家前往预设的服务器.\n例：!redir 55022511")
+
+	local function TestPassiveVote(_client,_serverID,_required,_privilege)
+		if _client and not Shine:HasAccess(_client,"sh_adminmenu") then
+			Shine:NotifyError(_client,"该指令仅管理员可用")
+			return
+		end
+
+		if not self.PresetServers then
+			Shine:NotifyError(_client,"服务器预设列表未加载")
+			return
+		end
+
+		local config = self.Config.PassiveVote
+		local serverID = _serverID or config.ToServer
+		local presetServer = self.PresetServers[serverID]
+		if not presetServer then
+			Shine:NotifyError(_client,string.format("预设服务器%s不存在",tostring(serverID)))
+			return
+		end
+
+		if GetStartVoteAllowed("VoteSwitchServer") ~= kVoteCannotStartReason.VoteAllowedToStart then
+			Shine:NotifyError(_client,"当前状态不允许发起换服投票")
+			return
+		end
+
+		local voteRequired = _required or config.RedirCount
+		local failReward = nil
+		if _privilege ~= false then
+			failReward = config.RewardCredit
+		end
+
+		Shine:NotifyDualColour(_client,146, 43, 33,kPrefix,253, 237, 236,string.format("已发起换服投票:目标服[%s]<%s>,需求人数[%s],特权[%s]",presetServer.Name or "No Name",presetServer.Address,tostring(voteRequired),failReward and "开启" or "关闭"))
+
+		StartVote("VoteSwitchServer", nil, { ip = presetServer.Address , name = presetServer.Name  or "No Name", onlyAccepted = true, failReward = failReward,voteRequired = voteRequired })
+	end
+	self:BindCommand( "sh_redir_vote", "redir_vote", TestPassiveVote)
+		:AddParam{ Type = "number", Help = "目标服务器ID", Optional = true, Round = true, Min = 1, Max = 12 }
+		:AddParam{ Type = "number", Help = "需求人数", Optional = true, Round = true, Min = 1, Max = 48 }
+		:AddParam{ Type = "boolean", Help = "是否提供特权", Optional = true, Default = true }
+		:Help("临时命令:立即发起一次换服投票(跳过人数门槛).例：!redir_vote 2 20 true")
 
 end

@@ -244,7 +244,6 @@ function Plugin:ApplyRawCommunityData(data, rawData)
     data.lastSeenName = rawData.lastSeenName
     data.lastSeenTimeStamp = GetNumber(rawData.lastSeenTimeStamp)
     data.lastSeenSkill = GetNumber(rawData.lastSeenSkill)
-    data.lastSeenDay = rawData.lastSeenDay
 
     data.signature = rawData.signature
     data.emblem = GetNumber(rawData.emblem)
@@ -871,13 +870,11 @@ function Plugin:EndGameLastSeenName(lastRoundData)
     if not Shine.IsActiveRound(lastRoundData) then return end
     
     local currentTimeStamp = os.time()
-    local currentDate = string.format("%s-%s-%s",kCurrentYear,kCurrentMonth,kCurrentDay)
     for steamId , playerStat in pairs( lastRoundData.PlayerStats ) do
         local playerData = GetPlayerData(self,steamId)
         local currentName = playerStat.playerName
         playerData.lastSeenTimeStamp = currentTimeStamp
         playerData.lastSeenSkill = playerStat.skill
-        playerData.lastSeenDay = currentDate
         if playerData.lastSeenName == nil then
             playerData.lastSeenName = currentName
             playerData.lastSeenNameTimes = nil

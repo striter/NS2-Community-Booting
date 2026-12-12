@@ -8,10 +8,10 @@ if Locale.kTranslateMessage then
     Locale.kTranslateMessage["VOTE_AFFECT_ACCEPTED_YES"] = "[%{key}s] 人齐发车/上车! "
     Locale.kTranslateMessage["VOTE_AFFECT_ACCEPTED_NO"] = "[%{key}s] 原地打坐/改票."
 
-    Locale.kTranslateMessage["VOTE_AFFECT_ACCEPTED_FAIL_REWARD_YES"] = "[%s] 上车/[%s]预热点!."
+    Locale.kTranslateMessage["VOTE_AFFECT_ACCEPTED_FAIL_REWARD_YES"] = "[%s] 上车"
     Locale.kTranslateMessage["VOTE_AFFECT_ACCEPTED_FAIL_REWARD_NO"] = "[%s] 下车改票."
     Locale.kTranslateMessage["VOTE_AFFECT_ACCEPTED_FAIL_REWARD_REQUIREMENT"] = "需%s名乘客"
-    Locale.kTranslateMessage["VOTE_AFFECT_ACCEPTED_FAIL_REWARD_TIPS"] = "蹭车导致错发车者将受到惩罚.\n请及时调整发车意愿!."
+    Locale.kTranslateMessage["VOTE_AFFECT_ACCEPTED_FAIL_REWARD_TIPS"] = "成功:参与者 获得次日的预留位+预热点\n未通过:参与者获得当日的[%s预热点]\n注意:需保证能够参与分服对局,回流者将受到严重惩罚."
 
     Locale.kTranslateMessage["VOTE_MUTE_PLAYER"] = "玩家处理 - [禁言]"
     Locale.kTranslateMessage["VOTE_MUTE_PLAYER_QUERY"] = "将<%s>禁言一局?"
@@ -114,10 +114,10 @@ if Locale.kLocales then
 
     Locale.kLocales["VOTE_AFFECT_ACCEPTED_YES"] = "[%{key}s] Lets go!"
     Locale.kLocales["VOTE_AFFECT_ACCEPTED_NO"] = "[%{key}s] I'd like to stay for more times."
-    Locale.kLocales["VOTE_AFFECT_ACCEPTED_FAIL_REWARD_YES"] = "[%s] Lets Go/[%s]Prewarm Credit!."
+    Locale.kLocales["VOTE_AFFECT_ACCEPTED_FAIL_REWARD_YES"] = "[%s] Go"
     Locale.kLocales["VOTE_AFFECT_ACCEPTED_FAIL_REWARD_NO"] = "[%s] I've Change Mind."
     Locale.kLocales["VOTE_AFFECT_ACCEPTED_FAIL_REWARD_REQUIREMENT"] = "(%s Acceptor Required)"
-    Locale.kLocales["VOTE_AFFECT_ACCEPTED_FAIL_REWARD_TIPS"] = "Penalty for those rejoin too soon.\nChange your vote before its too late."
+    Locale.kLocales["VOTE_AFFECT_ACCEPTED_FAIL_REWARD_TIPS"] = "Success: Acceptor gets next-day Slot+Credit\nFailed: Acceptor gets today's [%s Credit]\nNote: Ensure you can join the target game, rejoiners face severe penalty."
     
     Locale.kLocales["VOTE_MUTE_PLAYER"] = "Vote Mute player"
     Locale.kLocales["VOTE_MUTE_PLAYER_QUERY"] = "Mute <%s> for 10min?"

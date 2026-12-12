@@ -651,11 +651,21 @@ if Server then
             local acceptClients = {}
             local message = {ip = msg.ip}
             local count = math.min(#activeVoteResults.voters,msg.voteRequired)
-            for i = 1, count do
+            for i = 1, #activeVoteResults.voters do
                 local voterId = activeVoteResults.voters[i]
                 local client = Shine.GetClientByNS2ID(voterId)
                 if activeVoteResults.votes[voterId] and client then
                     table.insert(acceptClients,client)
+                    if #acceptClients >= count then
+                        break
+                    end
+                end
+            end
+
+            local cpEnabled, communityPrewarm = Shine:IsExtensionEnabled( "communityprewarm" )
+            if cpEnabled and communityPrewarm and (msg.failReward or 0) > 0 then
+                for _,client in pairs(acceptClients) do
+                    communityPrewarm:GrantLateGameAward(client:GetUserId(), "分服成功激励")
                 end
             end
 
@@ -673,7 +683,7 @@ if Server then
     end )
     
     SetVoteFailedCallback("VoteSwitchServer",function(msg)
-        if msg.onlyAccepted and msg.failReward then
+        if msg.onlyAccepted and (msg.failReward or 0) > 0 then
             for i = 1, #activeVoteResults.voters do
                 local voterId = activeVoteResults.voters[i]
                 local client = Shine.GetClientByNS2ID(voterId)

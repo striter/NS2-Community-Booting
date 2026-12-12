@@ -611,6 +611,24 @@ function Plugin:DispatchEndGameCredit(lastRoundData)
     end
 end
 
+local function AwardLateGameCredit(self, _clientID, _reason)
+    local steamIdString = tostring(_clientID)
+    local lateGameAwardData = self.PrewarmAwardFile[steamIdString]
+    if not lateGameAwardData then
+        lateGameAwardData = { credit = 0 }
+        self.PrewarmAwardFile[steamIdString] = lateGameAwardData
+    end
+
+    local addedCredit = self.Config.LateGameAward.Credit
+    lateGameAwardData.day = GetDayKey()
+    lateGameAwardData.credit = (lateGameAwardData.credit or 0) + addedCredit
+    if _reason then
+        lateGameAwardData.reason = _reason
+    end
+
+    return lateGameAwardData.credit, addedCredit
+end
+
 function Plugin:IsActiveLateGameRound(_lastRoundData)
     if not _lastRoundData.RoundInfo then return false end
     local playerCount = table.countkeys(_lastRoundData.PlayerStats)
@@ -645,16 +663,9 @@ function Plugin:DispatchLateGameAward(_lastRoundData)
             local playtimeNormalized = data.playTime / _lastRoundData.RoundInfo.roundLength
             local successful = playtimeNormalized >= self.Config.LateGameAward.ActiveDurationNormalized
             if successful then
-                local steamIdString = tostring(steamId)
-                local lateGameAwardData = self.PrewarmAwardFile[steamIdString]
-                if not lateGameAwardData then
-                    lateGameAwardData = { credit = 0 }
-                    self.PrewarmAwardFile[steamIdString] = lateGameAwardData
-                end
-                lateGameAwardData.day = GetDayKey()
-                lateGameAwardData.credit = (lateGameAwardData.credit or 0) + self.Config.LateGameAward.Credit
+                local totalCredit, addedCredit = AwardLateGameCredit(self, steamId, "尾声对局参与激励")
                 Shine:NotifyDualColour( client, kPrewarmColor[1], kPrewarmColor[2], kPrewarmColor[3],self.kPrefix,255, 255, 255,
-                        string.format("尾声对局已结束,明日您将获得[预留位]及额外[%d(+%d)]预热点.", lateGameAwardData.credit,self.Config.LateGameAward.Credit))
+                        string.format("尾声对局已结束,明日您将获得[预留位]及额外[%d(+%d)]预热点.", totalCredit, addedCredit))
             else
                 Shine:NotifyDualColour( client, kErrorColor[1], kErrorColor[2], kErrorColor[3],self.kPrefix,255, 255, 255, 
                         "尾声对局已结束,由于您的对局时长不足,暂未获得尾声对局特权,请于下局保持活跃.")
@@ -662,6 +673,50 @@ function Plugin:DispatchLateGameAward(_lastRoundData)
 
             Shared.Message(string.format("[CNCP] Late Game Reward: %d %d %s" ,steamId,playtimeNormalized,successful and "Valid" or "Failure"))
         end
+    end
+end
+
+function Plugin:GrantLateGameAward(_clientID, _reason)
+    if not _clientID or _clientID <= 0 then return end
+    if not self.Config or not self.Config.LateGameAward then return end
+
+    local totalCredit, addedCredit = AwardLateGameCredit(self, _clientID, _reason or "分服成功激励")
+    Shine.SaveJSONFile(self.PrewarmAwardFile, kPrewarmAward)
+
+    local client = Shine.GetClientByNS2ID(_clientID)
+    if client and not client:GetIsVirtual() then
+        Shine:NotifyDualColour( client, kPrewarmColor[1], kPrewarmColor[2], kPrewarmColor[3], self.kPrefix, 255, 255, 255,
+                string.format("分服成功,明日您将获得[预留位]及额外[%d(+%d)]预热点.", totalCredit, addedCredit) )
+    end
+
+    return totalCredit
+end
+
+function Plugin:RevokeLateGameAward(_clientID, _reason)
+    if not _clientID or _clientID <= 0 then return end
+    if not self.Config or not self.Config.LateGameAward then return end
+
+    local steamIdString = tostring(_clientID)
+    local awardData = self.PrewarmAwardFile[steamIdString]
+    if not awardData then return end
+
+    local pendingCredit = awardData.credit or 0
+    local reason = _reason or "蹭车回流"
+    self.PrewarmAwardFile[steamIdString] = nil
+    Shine.SaveJSONFile(self.PrewarmAwardFile, kPrewarmAward)
+
+    local clawbackCredit = 0
+    if pendingCredit <= 0 then
+        clawbackCredit = self.Config.LateGameAward.Credit
+        Shared.ConsoleCommand(string.format("sh_prewarm_delta %s %s %s", _clientID, -clawbackCredit, reason))
+    end
+
+    local lostCredit = pendingCredit > 0 and pendingCredit or clawbackCredit
+
+    local client = Shine.GetClientByNS2ID(_clientID)
+    if client and not client:GetIsVirtual() then
+        Shine:NotifyDualColour( client, kErrorColor[1], kErrorColor[2], kErrorColor[3], self.kPrefix, 255, 255, 255,
+                string.format("因<%s>,分服激励已取消:收回[预留位]及[%d]预热点.", reason, lostCredit) )
     end
 end
 
@@ -682,7 +737,9 @@ function Plugin:HasLateGameAward(_clientID)
     if not _clientID or _clientID <= 0 then return false end
 
     local awardData = self.PrewarmAwardFile[tostring(_clientID)]
-    return awardData ~= nil and awardData.day == GetDayKey(-86400)
+    if not awardData or awardData.day ~= GetDayKey(-86400) then return false end
+
+    return true, awardData.reason == "分服成功激励" and "分服成功预留位" or "尾声对局预留位"
 end
 
 function Plugin:QueryLateGameAward(_client)
@@ -699,8 +756,9 @@ function Plugin:QueryLateGameAward(_client)
     local targetData = GetPlayerData(self,id)
     if targetData.tier and targetData.tier > 0 then return end
 
-    Shared.ConsoleCommand(string.format("sh_prewarm_delta %s %s %s",id, lateGameAwardData.credit,"尾声对局参与激励"))
+    Shared.ConsoleCommand(string.format("sh_prewarm_delta %s %s %s",id, lateGameAwardData.credit, lateGameAwardData.reason or "尾声对局参与激励"))
     lateGameAwardData.credit = 0
+    Shine.SaveJSONFile(self.PrewarmAwardFile, kPrewarmAward)
 end
 
 function Plugin:MapChange()

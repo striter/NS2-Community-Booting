@@ -161,13 +161,13 @@ G1 补钉 6 条在 **L340-355**；解钉 / 撤钩的反向说明注释分别在 
 四个开关的读取点在 L520-523（每选一次科技重读一次 → 改完不用重启）。官方 345 的 `menu2/MenuData.lua` 本身就有这六个
 `wd_*` / `isp_*` optionPath → **官方特性不是 CBM**。该目标现**直接加载官方正文**，`isp_*` 功能零变化，本层无孤儿、无悬空引用。
 
-**两处已知不完整（未静默处理，12-12 均已闭合）**
+**两处已知不完整（均已闭合）**
 1. `ServerAdminCommands.lua` 钉 344 → 原本没有 `sv_fog` 控制台命令，服务端雾只能改 config 里的 `fogofwar_enabled`；
    代码默认值本来就是开的（345 L45 `kFogOfWarEnabled = true`），与上游一致。→ **P-19 已补**：`ToggleFogOfWar` + `Console_sv_fog` 追加在该副本文件尾。
 2. `RoboticsFactory.lua` 钉 344 → 缺 345 L472-479 的雾幽灵豁免。→ **P-20 已补**，落点**不是**本副本正文，而是 ns2.0 的 post
    （`CNBalance\Structures\Marine\RoboticsFactory.lua` L56，全账 §4-A A14）。本副本那一份保持逐字 344（`#ents == 0`，半径 3）：
    post 在 replace 之后执行且自己重定义同名全局 → 本副本那份对这个全局是死代码；解钉时钩与副本一起删、改跑官方 345 正文（它自带豁免）→ 无需同步。
-   旧账「改 post 不安全，因为 `TechData` 以**函数引用**捕获回调」是误判：`TechData.lua:1159` 的
+   `TechData.lua:1159` 的
    `[kTechDataBuildRequiresMethod] = GetRoboticsFactoryBuildValid` 写在 `BuildTechData()`（L227-4829）**函数体内** → 全量 lua 载完之后才求值。
 
 ---
@@ -176,7 +176,7 @@ G1 补钉 6 条在 **L340-355**；解钉 / 撤钩的反向说明注释分别在 
 
 ### A. 已落地的有意偏离（10 个 replace + 1 个 post；另有 §3b 的 2 份 345 正文与 A13 这条 loose fork 偏离；其余 167 个 replace 与 344 逐行等）
 
-> A8 / A9 / A10 / A13 的**逐项行锚**已移入 [`bot.md`](bot.md)「钉版加料与行锚」（编号不重编），本表只留一行摘要与字节口径。
+> A8 / A9 / A10 / A13 的**逐项行锚**已移入 [`bot.md`](bot.md)「钉版加料与行锚」（编号不重编），本表只留一行摘要与字节口径。§4 的小节按 A–G 编号，跨文档一律写作 `§4-A` … `§4-G`（`§4-A8` 即 A 表第 8 行），下文 `### A.` … `### G.` 即对应小节。
 
 | # | 锚点 | 不处理会怎样 | 处置（现文落点） |
 |---|---|---|---|
@@ -193,7 +193,7 @@ G1 补钉 6 条在 **L340-355**；解钉 / 撤钩的反向说明注释分别在 
 | A11 | 345 `NS2Gamerules:OnClientDisconnect` 首行的 nominee 清理转发被 344 正文顶掉，而未钉的 `PlayerRanking_Server.lua` 仍在缓存 `ServerClient` | bot 断线留下**死句柄** → 下一次上椅在 L137 抛 `Attempt to access an object that no longer exists (was type ServerClient)`，且抛点在 `commanderId` 赋值之前 → hive 停在 `occupied=true / commanderId=-1`，被 0.25s 定时器与 `CommanderBot` 反复重放、**不可自愈**（一局 2000+ 条，异形队此后无指挥） | **post 侧补钩，不动 344 正文**：`CNBalance/NS2Gamerules.lua` 末尾（**L423-435**）`Event.Hook("ClientDisconnect", ClearCommanderNomineeOnDisconnect)` 转发 `playerRanking:OnClientDisconnect(client)`，带 `gameRules` / `playerRanking` / `OnClientDisconnect` **三重 nil 守卫**（+14 / −0）。用 `Event.Hook` 而非就地清表：死句柄来自 bot 断线，`ClientDisconnect` 事件对 bot 与玩家同源，覆盖面才与 345 等价。**未补 345 L326 的 `SetCommanderExitTime`**（属 score 口径，且该函数已被 bishop 的 post 改写）→ 待点选，实测项 §12.9 `comm-nominee-cleanup-live` |
 | A12 | `PlayerHallucinationMixin` 的大脑 senses 接线 | 原先一条 post 无条件调 `senses:SetTeamNumber(...)` / `SetParentSenses(...)`，而这两个方法**只有 bishop 的 `global/BrainSenses.lua` 提供** → bishop 缺席时每个幻觉第一次 `OnUpdate` 就抛 `attempt to call method 'SetTeamNumber' (a nil value)` | **摘 post，改钉版 replace**：`344Reforge\PlayerHallucinationMixin.lua` = 344 正文 + **L79-95 四层存在性守卫** + L142-146 消音块 → **154 行 / 4,819B / md5 `A9E433F8…`**（纯追加）。守卫只能写在 `OnUpdate` 函数体内 → post 够不着。钩在 `FileHooks.lua` **L240**；原 post 正文 `CNBalance\PlayerHallucinationMixin.lua` 已双侧删除，说明注释在 `CNBalance\FileHooks.lua` **L89-90** |
 | A13 | **bot 近战四改**（现象：bot skulk 冲到近身后 DPS 极低）—— loose fork 偏离，不是钉版偏离 | ① 近身开火零兜底：`UpdateAim` 视锥外直接 `return false` → 近战根本开不了枪；② 换目标白等满 acquisition delay；③ 转向 1.1 rad/s ≈ 63°/s，6Hz 决策下每 tick 只走 10.5° | 四改全落地（转向 1.8 / 近战豁免视锥 / reacquire 回填 / `GetBotLocationHint` 链）+ **近战视线一步到位**。**逐处行锚（`BotAim` / `BotMotion` / bishop `BotUtils` / loose `SkulkBrain_Data`）/ 见 [`bot.md`](bot.md)「钉版加料与行锚」A13**。A13 不新增 §5 第 1 项的「真差异」条目（10 条不变），加料已计入 A8 / A9 的行数 |
-| A14 | `GetRoboticsFactoryBuildValid` 的雾幽灵豁免（345 L472-479） | 开雾后每个离开视野的实体都留一个 `FogOfWarEntity` ghost（建筑 / 资源点 30 s，玩家与 Drifter / MAC 1 s）；旧写法 `#GetEntitiesWithinXZRange("ScriptActor", origin, N) == 0` 把 ghost 当占用 → 雾区里机器人工厂成片**放不下去**，ghost 一消失又忽然能放 | **改 ns2.0 post，不动钉版正文**：`CNBalance\Structures\Marine\RoboticsFactory.lua` L56 换成 345 的遍历式（范围内任一实体不是 `FogOfWarEntity` 就 `return false`），半径保持该 post 既有口径 **2**（344 / 345 正文都是 3 —— 这处差异早于本轮，未动，是否对齐待点选）。之所以落 post：`CNBalance\FileHooks.lua:152` 的 post 在 replace 之后执行，且自己重定义同名全局 → 改 `344Reforge\RoboticsFactory.lua` 那份会被它覆盖。`FogOfWarEntity` 类由官方 `lua/FogOfWarEntity.lua` 提供，与 A9 同源用法 |
+| A14 | `GetRoboticsFactoryBuildValid` 的雾幽灵豁免（345 L472-479） | 开雾后每个离开视野的实体都留一个 `FogOfWarEntity` ghost（建筑 / 资源点 30 s，玩家与 Drifter / MAC 1 s）；旧写法 `#GetEntitiesWithinXZRange("ScriptActor", origin, N) == 0` 把 ghost 当占用 → 雾区里机器人工厂成片**放不下去**，ghost 一消失又忽然能放 | **改 ns2.0 post，不动钉版正文**：`CNBalance\Structures\Marine\RoboticsFactory.lua` L56 换成 345 的遍历式（范围内任一实体不是 `FogOfWarEntity` 就 `return false`），半径 **2** 是定档值（12-12 用户定：2 为预期，**不对齐** 344 / 345 正文的 3；该 post 的口径早于本轮）。之所以落 post：`CNBalance\FileHooks.lua:152` 的 post 在 replace 之后执行，且自己重定义同名全局 → 改 `344Reforge\RoboticsFactory.lua` 那份会被它覆盖。`FogOfWarEntity` 类由官方 `lua/FogOfWarEntity.lua` 提供，与 A9 同源用法 |
 
 **A11 / A14 不参与 §5 第 1 项与第 3 项的任何计数**：它们改的是 ns2.0 层的 post 正文，不在 `344Reforge\` 的钉版正文里，也没新增钩子。
 
@@ -263,7 +263,7 @@ G1 补钉 6 条在 **L340-355**；解钉 / 撤钩的反向说明注释分别在 
 2. **层叠面**：两仓 **11** 个 `FileHooks.lua` + bishop 声明式 **37** 条 + loose 覆盖 **21** → 被钉目标上另有钩子的 **104** 件（以 post 为主）。
 3. **符号门（决定性）**：候选件的 345-only 符号在**运行世界**由谁定义 —— 定义方若也被钉成 344，撤钉就取到 nil。逐符号扫 345 `ns2\lua` + `core\lua`、两仓 `output\lua`、以及 `x64\` 与根目录 **47** 个 exe/dll 的字面量。
 
-**分档（当时 188 条）**：`L=0` **1** / `L≤7 且 N=0` **21** / `L≤7 且 N>0` **12** / `L≤40` **62** / 其余 **92**。`344==345` 的钉只有 **3** 件（A5 / A7 / A12），全是往同一正文上加料 → **不存在「基线本来没差却钉着」的纯冗余钉**。
+**结论**：`344==345` 的钉只有 **3** 件（A5 / A7 / A12），全是往同一正文上加料 → **不存在「基线本来没差却钉着」的纯冗余钉**。
 > ⚠ **行数会骗人**：`L≤7` 那 12 件每件都扛着真实数值或枚举耦合；只看行数筛撤钉会一次撤掉 6 个 nil 崩溃点和 4 处玩法数值。
 
 #### E-1 建议撤、仍维持钉着（P-25 未勾）
@@ -279,7 +279,7 @@ G1 补钉 6 条在 **L340-355**；解钉 / 撤钩的反向说明注释分别在 
 #### E-2 两组 8 件：全部已撤
 
 - **(a) `GetCanSkipPhysics` 家族 4 件** → 已撤，全账 §4-F。
-- **(b) StatsUI 遥测 4 件** → 已撤，全账 §4-G。前提是先推翻「二者定义在未钉的 `ServerStats.lua`」那条：`lua/ServerStats.lua` 被我们 replace 顶成自研版，两个 `StatsUI_Register*` 全局 0 命中且四个调用点无守卫 → 直接撤 = nil 崩溃；换道把 `ServerStats.lua` 整体换成 345 基线后四件才可撤（**不是推翻符号门，是把符号门的前提掉转**）。
+- **(b) StatsUI 遥测 4 件** → 已撤，全账 §4-G。前置是 `ServerStats.lua` 换 345 基线，让两个 `StatsUI_Register*` 真正存在（自研版里 0 命中、四个调用点无守卫 → 直接撤就是 nil 崩溃）。
 
 #### E-3 不可撤的 12 件（每件都扛着真实数值或符号耦合）
 
@@ -307,7 +307,7 @@ G1 补钉 6 条在 **L340-355**；解钉 / 撤钩的反向说明注释分别在 
 
 #### E-4 逐字节空转的那一条（已撤 → §3b）
 
-`lua/Commander_GhostStructure.lua` 当年顶替的正文与官方 345 **逐字节等** → 该 `replace` 对内容零影响，唯一作用是**挡第三方对同目标的 loose 覆盖**。`isp_*` 功能现由官方 345 正文本身提供 → 撤钩删件后功能零变化，代价只是不再占槽挡覆盖。`344Reforge\` 里的 345 正文现只剩 `MapBlip.lua` + `MapBlipMixin.lua` 两件。
+`lua/Commander_GhostStructure.lua` 的原钉版正文与官方 345 **逐字节等** → 该 `replace` 对内容零影响，唯一作用是**挡第三方对同目标的 loose 覆盖**。`isp_*` 功能现由官方 345 正文本身提供 → 撤钩删件后功能零变化，代价只是不再占槽挡覆盖。`344Reforge\` 里的 345 正文现只剩 `MapBlip.lua` + `MapBlipMixin.lua` 两件。
 
 #### E-5 加料面已排除
 
@@ -328,7 +328,7 @@ G1 补钉 6 条在 **L340-355**；解钉 / 撤钩的反向说明注释分别在 
 | `lua/ResourcePoint.lua` | `344Reforge\ResourcePoint.lua` | 4,404 | 149 | `34037FA3C9690F623AE31E0EAEE03BBE` |
 | `lua/ResourceTower.lua` | `344Reforge\ResourceTower.lua` | 3,577 | 121 | `950742D2DC9B325A8DE813EC057F0A7E` |
 
-四份都是「**内容与 344 逐行等、只有换行 + 结尾换行不同**」件：精确验算 **`工作区字节 = git 索引 blob 字节 + blob 的 LF 数`**（6920+257 / 6481+206 / 4255+149 / 3456+121）四件全等 → 钉版就是索引内容的 CRLF 版，**零自有内容**，删掉不丢加料。
+四份都是「**内容与 344 逐行等、只有换行 + 结尾换行不同**」件：验算 **`工作区字节 = git 索引 blob 字节 + blob 的 LF 数`** 四件全等 → 钉版就是索引内容的 CRLF 版，**零自有内容**，删掉不丢加料。
 
 **为什么撤（决定性理由）**：345 给这 4 类结构加了空闲物理跳过（Door 走 `self:GetAnimationSettled()`，其余走 `GetCanSkipIdlePhysics`），钉着等于**由我们把官方改进关掉**；而 344↔345 的差是**纯增方法**（344 侧被删 0 行，`networkVars` 4/4、14/14、5/5、14/14 逐条对齐）→ 钉着换不到任何 344 语义。
 
@@ -346,7 +346,7 @@ G1 补钉 6 条在 **L340-355**；解钉 / 撤钩的反向说明注释分别在 
 
 ### G. 已撤销的钉版（三）：StatsUI 遥测四件（P-27 已执行，前置 = `ServerStats.lua` 换 345 基线）
 
-**一句话**：先解掉「撤了会崩」的前提，再撤钉 —— 自研 `CNBalance/ServerStats.lua` 相对 344 的增量很小，所以换成 **345 官方基线**重做，让 `StatsUI_RegisterLost` / `StatsUI_RegisterTSS` 真正存在；四件遥测钉版于是从「nil 崩溃风险」变成「纯增量、零玩法差」。
+**一句话**：四件遥测钉版已撤、零玩法差 —— 前提是 `CNBalance/ServerStats.lua` 已由自研版换成 **345 官方基线**（相对 344 增量很小），让 `StatsUI_RegisterLost` / `StatsUI_RegisterTSS` 真正存在；前提不换，撤钉就是 nil 崩溃。
 
 #### G-1 撤了什么
 
@@ -371,7 +371,7 @@ G1 补钉 6 条在 **L340-355**；解钉 / 撤钩的反向说明注释分别在 
 
 **「半套遥测」口径仍在（不静默）**：同族另有 6 件钉版也压着遥测（`Exo` / `LiveMixin` / `ClipWeapon` / `Welder` / `LayMines` / `PulseGrenade`），但行差大、不在撤钉面；社区记分板是否吃这条通道**未证** → §12.9 `statsui-telemetry-suppressed`。
 
-**live 未证** → §12.9 `statsui-telemetry-unpin-live`。本批之前的中间数字（185 → 181 等）已作废，**现值统一看 §3 抬头与 §12.3**。
+**live 未证** → §12.9 `statsui-telemetry-unpin-live`。现值统一看 §3 抬头与 §12.3。
 
 ---
 
@@ -386,7 +386,7 @@ G1 补钉 6 条在 **L340-355**；解钉 / 撤钩的反向说明注释分别在 
 ## 6. 待勾选提案（**勾了才动**）
 
 > 在 `[ ]` 里打 `x`，或直接说「P-1、P-19 做」。**发布相关的勾选不在本节；已定档的条目保留编号、只写结论。**
-> 12-07 的「还原必要性」审计（§4-E）已转成 **P-25 … P-29** 五条撤钉提案：**未勾一律维持钉着**。
+> §4-E「还原必要性」审计落成 **P-25 … P-29** 五条撤钉提案：**未勾一律维持钉着**。
 
 | 编号 | 事项 | 状态 |
 |---|---|---|
@@ -409,7 +409,7 @@ G1 补钉 6 条在 **L340-355**；解钉 / 撤钩的反向说明注释分别在 
 | P-17 | 补 mod 汉化（语言名 / `TAA` / `FXAA` / `SERVERBROWSER_CREATE_BOT_DIFFICULTY*`） | ✅ **已执行 12-12**：`CNBooting\Locale.lua` 中/英两区各补 21 个语言名 + `TAA` / `FXAA` + `SERVERBROWSER_CREATE_BOT_DIFFICULTY` / `_AUTO` / `_RUTHLESS`（这批官方 gamestrings 本来就全缺 → 控件显示原始键名） |
 | P-18 | 回补 344 独有的 `graphics/textureManagement` 行 | **建议不做**：345 引擎（exe 0）与 345 lua（命中 0）都不读它 |
 | P-19 | 补 `sv_fog` 服务端命令 | ✅ **已执行 12-12**：`ToggleFogOfWar` + `Console_sv_fog` 追加在 `344Reforge\ServerAdminCommands.lua` 文件尾（该路径被 replace 独占，post 叠不上）；读者 `kFogOfWarEnabled` 与 `MapBlipMixin.SetFogOfWar` 都在该 mod 的 `MapBlipMixin.lua` 的 `if Server` 块内 |
-| P-20 | 补 `RoboticsFactory` 的雾幽灵豁免 | ✅ **已执行 12-12**：改的是 ns2.0 的 post `CNBalance\Structures\Marine\RoboticsFactory.lua` L56（该 post 在 replace 之后执行、自己重定义同名全局 → 只改钉版正文会被它覆盖），换成 345 语义「范围内任一实体不是 `FogOfWarEntity` 就 `return false`」，半径仍按该 post 既有口径 **2**；钉版正文保持逐字 344（解钉时跑官方 345 正文自带豁免）。全账 §4-A A14 |
+| P-20 | 补 `RoboticsFactory` 的雾幽灵豁免 | ✅ **已执行 12-12**：改的是 ns2.0 的 post `CNBalance\Structures\Marine\RoboticsFactory.lua` L56（该 post 在 replace 之后执行、自己重定义同名全局 → 只改钉版正文会被它覆盖），换成 345 语义「范围内任一实体不是 `FogOfWarEntity` 就 `return false`」，半径 **2** 为定档值（12-12 用户定：不改 344 / 345 正文的 3）；钉版正文保持逐字 344（解钉时跑官方 345 正文自带豁免）。全账 §4-A A14 |
 | P-21 | 7 个自研替换体的 CBM 血统审 | **已降级**：文本实测已证伪原文拷贝（§9.3），余下无法用文本裁决 → 默认不动 |
 | P-22 | `Team.lua` 是否连带钉 344 | 未做。低收益：命中的只是一行注释（§9.2 C 组） |
 | P-23 | 与 Bishop 的钩子组合（要不要允许 13 个 Bishop post 叠在我们的钉版正文上） | 未做。现值：Bishop **37 条目 = 50 次 = 49 post + 1 replace**（§9.4） |
@@ -481,7 +481,7 @@ G1 补钉 6 条在 **L340-355**；解钉 / 撤钩的反向说明注释分别在 
 > 本节只谈「谁在跑谁的正文」；`lua\bots\` 每个文件的覆盖档与改 bot 的落点判据 → [`bot.md`](bot.md)。
 
 - **replace 已无竞争**：Bishop 唯一的 replace 目标 `lua/bots/BrainSenses.lua` **我们没钩** → Bishop 正文照常生效。原先撞槽的 `lua/bots/BotMotion.lua` replace 已删、816 行副本一并删除，增量并入 A8（重 diff 提醒在 `bishop\FileHooks.lua` L88-94）。
-- **post 不是被压掉，而是照跑**：**13 个 post 目标正好是我们 replace 的文件**（11 条旧账 + G1 补钉的 `ScoringMixin` + `bots/PlayerBrain.lua`）→ 加载顺序是 replace 之后跑 post，所以这些补丁叠在 344 正文上仍然执行。逐个扫 28 个已知 345-only / 非 344 符号（16 个 `kMinimapBlipType` 枚举、`GetIsAdvanced`、`GetBotMapBlipType`、`BotPathing_`、`FogOfWarEntity`、`GetDigestDuration`、`batteryBound`、`GetObstacleSpan` / `AddObstacleWithArea` / `PolyArea_*` 等）→ **全部 0 命中**。
+- **post 不是被压掉，而是照跑**：**13 个 post 目标正好是我们 replace 的文件**（11 个既有 replace + G1 补钉的 `ScoringMixin` + `bots/PlayerBrain.lua`）→ 加载顺序是 replace 之后跑 post，所以这些补丁叠在 344 正文上仍然执行。逐个扫 28 个已知 345-only / 非 344 符号（16 个 `kMinimapBlipType` 枚举、`GetIsAdvanced`、`GetBotMapBlipType`、`BotPathing_`、`FogOfWarEntity`、`GetDigestDuration`、`batteryBound`、`GetObstacleSpan` / `AddObstacleWithArea` / `PolyArea_*` 等）→ **全部 0 命中**。
 - **无基线冲突**：`344Reforge` ↔ `CNBalance` 两侧 0 个重叠目标。
 - 要不要继续允许 Bishop 的 post 叠在 344 正文上 → **P-23**。
 
@@ -505,7 +505,7 @@ G1 补钉 6 条在 **L340-355**；解钉 / 撤钩的反向说明注释分别在 
 
 ## 11. 发布前检查表
 
-> 发布 / commit / 上传由**用户**在 Rider 手工做，本底账不代执行；发布面不再留时点快照（见 §11-D）。
+> 发布 / commit / 上传由**用户**在 Rider 手工做，本底账不代执行；发布面不再留时点快照（见 §11-D）。§11 的小节按 A–D 编号，跨文档一律写作 `§11-A` … `§11-D`，下文 `### A.` … `### D.` 即对应小节。
 > `pin-exec` 逐项勾选表已搬到 [`345-balance-keys-reference.md`](345-balance-keys-reference.md) §7.2（46 条，勾了才动）。
 
 ### A. 硬阻塞：游戏内实测（Q-1；其余待实测项见 §12.9）
@@ -528,7 +528,7 @@ G1 补钉 6 条在 **L340-355**；解钉 / 撤钩的反向说明注释分别在 
 | Q-8 | `CNStringsMenu.lua` 的耦合是**单向**的 —— Booting 可单发，Balance 单发不行（会露键名） | [`booting.md`](booting.md) §4.2 |
 | Q-9 | 底账不随包（= P-12） | §6 |
 | Q-10 | 「仍跑 345 正文」的计数口径已统一 → 回归债 = 44 + 145 = **189** | §12.2 |
-| Q-11 | `core\lua` 与 `ns2\lua` 分开重算（曾报的「无 345 件」是目录迁移假象） | §12.4 |
+| Q-11 | `core\lua` 与 `ns2\lua` 分开重算（目录迁移会造出「无 345 件」的假象） | §12.4 |
 | Q-12 | 295 侧死件已删；lua 侧残留 **0**，其余 ~90 件是资源、按「不关心、每轮清」口径不入库 | — |
 | Q-13 | 两仓同名 `lua\entry\CNSpectator.entry` 冲突已删件结案 | [`booting.md`](booting.md) §4.3 |
 | Q-15 | `CNHumanTweaks` 整层退役（两条 post 都与已有正文重复 → 零行为差） | [`booting.md`](booting.md) §4.4 |
@@ -660,9 +660,9 @@ G1 补钉 6 条在 **L340-355**；解钉 / 撤钩的反向说明注释分别在 
 | `blip-alias-live` | 缺项走**类名别名表**（`344Reforge\MapBlipMixin.lua`，17,731B / 575 行 / `FFB64C5B...`），不往钉住的枚举里加键（§12.6） |
 | `clog-ishealable-override-drop` | 随 `CNBot` 整层退役落定：`CNBot\` 工作区已空、`Clog` 的 `IsHealable` 覆盖不再存在，零行为差 |
 | `obstacle-unpin-live` | 已解钉、跑官方 345 正文（§4-D）；唯一不完整是骨墙回落圆形障碍（不崩）；待起服实测 |
-| `robotics-fog-ghost-live` | 雾幽灵豁免已在 ns2.0 post 落地（§4-A A14）：`FogOfWarEntity` 是本安装已加载的官方类（唯一 `Script.Load` 入口在 `344Reforge\MapBlipMixin.lua` L15），`isa` 恒有定义；待起服在开雾局里试「雾区放机器人工厂」 |
+| `robotics-fog-ghost-live` | 雾幽灵豁免已在 ns2.0 post 落地（§4-A A14）：`FogOfWarEntity` 是本安装已加载的官方类（唯一 `Script.Load` 入口在 `344Reforge\MapBlipMixin.lua` L15），`isa` 恒有定义；判据半径 = **2**（定档值，见 §4-A A14）；待起服在开雾局里试「雾区放机器人工厂」 |
 | `live-log-env` | 取证环境本身可能不加载本层：公网服 log 不作判据；判据 = log 出现 `[CN] Arms Lab Researching failed consistency checking and will be disabled` |
-| `rejected-obstacle-source` | 那份公网服 log 里 **1508 条** `Rejected obstacle ... height 1000.000000` 与本层无关（当时本层未加载）；真正源头未证 |
+| `rejected-obstacle-source` | 那份公网服 log 里 **1508 条** `Rejected obstacle ... height 1000.000000` 与本层无关（本层未加载）；真正源头未证 |
 | `statsui-telemetry-suppressed` | 至少 **10** 件钉版在压官方 StatsUI 上报；撤钉面 4 件已撤（§4-G），同族 6 件（`Exo` / `LiveMixin` / `ClipWeapon` / `Welder` / `LayMines` / `PulseGrenade`）仍在钉 |
 | `statsui-telemetry-unpin-live` | §4-G 四件 + `ServerStats.lua` 换 345 基线已落地；静态面已证（两个全局在 345 正文各有 1 处定义、四件的调用点全在 `if Server` 块或服务端回调内）；待实测 |
 | `skip-physics-unpin-live` | §4-F 四件已撤，四类结构空闲时走 `core\lua\Mixins\BaseModelMixin.lua:1348` 的 `GetCanSkipPhysics` 门；家族 12 件仍钉 8 件 |

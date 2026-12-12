@@ -5,25 +5,64 @@ local function Vote(self,prefer)
 end
 
 
+local kTipsColors =
+{
+    Color(0.25, 0.9, 0.25, 1),
+    Color(1, 0.62, 0.1, 1),
+    Color(1, 0.28, 0.28, 1)
+}
+
 local function UpdateSizeOfUI(self, screenWidth, screenHeight)
     local titleFontName = Fonts.kAgencyFB_Small
-    self.tipsText:SetFontName(titleFontName)
-    self.tipsText:SetScale(GetScaledVector())
-    self.tipsText:SetPosition(GUIScale(Vector(4, 14, 0)))
+    for i = 1, #self.tipsLines do
+        local tipsLine = self.tipsLines[i]
+        tipsLine:SetFontName(titleFontName)
+        tipsLine:SetScale(GetScaledVector())
+    end
 end
 
-local kNoTextColor = Color(0.6, 0, 0, 1)
+local function UpdateTipsText(self, _tipsText)
+    local tipsLines = self.tipsLines
+    local lineCount = 0
+    if _tipsText then
+        for line in _tipsText:gmatch("[^\n]+") do
+            lineCount = lineCount + 1
+            if lineCount > #tipsLines then
+                break
+            end
+            tipsLines[lineCount]:SetText(line)
+        end
+    end
+
+    local y = GUIScale(14)
+    for i = 1, #tipsLines do
+        local tipsLine = tipsLines[i]
+        if i <= lineCount then
+            tipsLine:SetPosition(Vector(GUIScale(4), y, 0))
+            tipsLine:SetIsVisible(true)
+            y = y + tipsLine:GetTextHeight(tipsLine:GetText()) * tipsLine:GetScale().y
+        else
+            tipsLine:SetIsVisible(false)
+        end
+    end
+end
+
 local baseOnInitialize = GUIVoteMenu.Initialize
 function GUIVoteMenu:Initialize()
     baseOnInitialize(self)
 
-    self.tipsText = GUIManager:CreateTextItem()
-    self.tipsText:SetColor(kNoTextColor)
-    self.tipsText:SetAnchor(GUIItem.Left, GUIItem.Center)
-    self.tipsText:SetTextAlignmentX(GUIItem.Align_Min)
-    self.tipsText:SetTextAlignmentY(GUIItem.Align_Min)
-    self.tipsText:SetText("提示")
-    self.noBackground:AddChild(self.tipsText)
+    self.tipsLines = {}
+    for i = 1, #kTipsColors do
+        local tipsLine = GUIManager:CreateTextItem()
+        tipsLine:SetColor(kTipsColors[i])
+        tipsLine:SetAnchor(GUIItem.Left, GUIItem.Center)
+        tipsLine:SetTextAlignmentX(GUIItem.Align_Min)
+        tipsLine:SetTextAlignmentY(GUIItem.Align_Min)
+        tipsLine:SetText("")
+        tipsLine:SetIsVisible(false)
+        self.noBackground:AddChild(tipsLine)
+        self.tipsLines[i] = tipsLine
+    end
 
     UpdateSizeOfUI(self, Client.GetScreenWidth(), Client.GetScreenHeight())
 end
@@ -31,9 +70,12 @@ end
 
 local baseOnUninitialize = GUIVoteMenu.Uninitialize
 function GUIVoteMenu:Uninitialize()
+    for i = 1, #self.tipsLines do
+        GUI.DestroyItem(self.tipsLines[i])
+    end
+    self.tipsLines = nil
+    self.lastTipsText = nil
     baseOnUninitialize(self)
-    GUI.DestroyItem(self.tipsText)
-    self.tipsText = nil
 end
 
 function GUIVoteMenu:SendKeyEvent(key, down)
@@ -89,7 +131,7 @@ function GUIVoteMenu:Update(deltaTime)
                     if not self.votedYes then
                         self.yesCount:SetText(string.format(Locale.ResolveString("VOTE_AFFECT_ACCEPTED_FAIL_REWARD_REQUIREMENT"), required))
                     end
-                    tipsText = Locale.ResolveString("VOTE_AFFECT_ACCEPTED_FAIL_REWARD_TIPS")
+                    tipsText = string.format(Locale.ResolveString("VOTE_AFFECT_ACCEPTED_FAIL_REWARD_TIPS"), failReward)
                 else
                     self.yesText:SetText(StringReformat(Locale.ResolveString("VOTE_AFFECT_ACCEPTED_YES"), { key = GetPrettyInputName("VoteYes") }))
                     self.noText:SetText(StringReformat(Locale.ResolveString("VOTE_AFFECT_ACCEPTED_NO"), { key = GetPrettyInputName("VoteNo") }))
@@ -98,9 +140,9 @@ function GUIVoteMenu:Update(deltaTime)
             
         end
         self.noCount:SetIsVisible(not data.onlyAccepted)
-        self.tipsText:SetIsVisible(tipsText ~= nil)
-        if tipsText then
-            self.tipsText:SetText(tipsText)
+        if self.tipsLines and self.lastTipsText ~= tipsText then
+            self.lastTipsText = tipsText
+            UpdateTipsText(self, tipsText)
         end
     end
 end
