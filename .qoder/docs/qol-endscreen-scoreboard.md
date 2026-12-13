@@ -2,9 +2,9 @@
 
 配套底账 [`344Reforge-README.md`](344Reforge-README.md)。本文件是 **QoL / 表现层分面**，与平衡面 [`345-balance-keys-reference.md`](345-balance-keys-reference.md)、bot 面 [`bot.md`](bot.md) 并列；三块都不碰 `kTechId` 与 Balance 常量。
 
-**开关归本栏**：常用页与高级页的全部选项事实（345 新增键、我们 post 的 5 条、搬家 23 条、摘除 8 条、分类与类内顺序）都写在下面「Options 与高级页」；底账 **§8** / **§10** 已整节移入，原处只留同号 stub。编号 `§8.1`–`§8.5` / `§10` / `#1..#19` 一律不重编。
+**开关归本栏**：常用页与高级页的全部选项事实（345 新增键、我们 post 的 9 条、搬家 23 条、摘除 8 条、分类与类内顺序）都写在下面「Options 与高级页」；底账 **§8** / **§10** 已整节移入，原处只留同号 stub。编号 `§8.1`–`§8.5` / `§10` / `#1..#19` 一律不重编。
 
-**一个开关只有一个来源**：常用页的东西只写在 `344Reforge/menu2/MenuData.lua`，高级页的东西只写在 `344Reforge/AdvancedOptions.lua` + 排序表，禁止同一个 optionPath 两处并存。雾 4 条的唯一来源是 345 正文的 `fogOfWarGroup`，高级页不留副本（12-13 已删净）。
+**一个开关只有一个来源**：常用页的东西只写在 `344Reforge/menu2/MenuData.lua`，高级页的东西只写在 `344Reforge/AdvancedOptions.lua` + 排序表，禁止同一个 optionPath 两处并存。雾 4 条的唯一来源是 `344Reforge/AdvancedOptions.lua`（post，L84-88）+ 排序表 MAP 段；常用页那份 345 原生 `fogOfWarGroup` 已整块删除（12-13 二次改向，`MenuData.lua` 对这 4 个 optionPath 零引用）。
 
 | 块 | 正文 / 位置 | 章节 |
 |---|---|---|
@@ -142,17 +142,17 @@ end
 
 | 落点 | 管什么 |
 |---|---|
-| `344Reforge/AdvancedOptions.lua`（**post**，钩子 `344Reforge/FileHooks.lua` L246） | 每条的 `category`：新增 5 条（`wd_*` ×2 + `isp_*` ×3；雾 4 条已回常用页，不在此处）+ 搬家 23 条 + nil 掉 8 条（6 条取色器 + `hiveresearchdisplay` / `teamcooldowns`） |
+| `344Reforge/AdvancedOptions.lua`（**post**，钩子 `344Reforge/FileHooks.lua` L246） | 每条的 `category`：新增 9 条（L62-66 的 `wd_*` ×2 + `isp_*` ×3，L84-88 的雾 4 条）+ 搬家 23 条 + nil 掉 8 条（6 条取色器 + `hiveresearchdisplay` / `teamcooldowns`） |
 | `344Reforge/menu2/AdvancedMenuData.lua`（replace，钩子 L247）L380-393 / L399-492 / L516-523 / L563 | 分类 → locale 键映射、类内条目顺序、分类出现顺序、重置按钮挂哪个分类 |
 | Booting `output/lua/CNLocalize/CNStringsMenu.lua` L432-446 | 分类显示名：zh 走 `Locale.kTranslateMessage`，en 走 `Locale.kLocales`（vanilla 无这些键，必须自己给） |
 
 ### 分类顺序与类内顺序（§10，排序的唯一出处）
 
-**分类栏固定**：`optionsByCategory` 按 `通用 → 游戏 → UI → HUD → DAMAGE → MAP → GRAPHICS → 指挥` 预置（L510-517）。条目顺序由排序表 `kAdvancedOptionDisplayOrder` 定 —— 12-13 实测 **77 个键行**，各段键数 `通用 2 / 游戏 12 / UI 10 / HUD 24 / DAMAGE 6 / MAP 11 / GRAPHICS 3 / 指挥 9`。表里没有的键按字母序追加到本栏末尾；表里有但 345 已无或被 nil 的键被 `if AdvancedOptions[optionKey]` 跳过，所以**排序表行数 ≠ 界面条目数**。高级页实际条目 = 345 正文 **75** − nil **8** + 新增 **5** = **72 键**（雾 4 条已回常用页，不在这 72 里）。
+**分类栏固定**：`optionsByCategory` 按 `通用 → 游戏 → UI → HUD → DAMAGE → MAP → GRAPHICS → 指挥` 预置（L510-517）。条目顺序由排序表 `kAdvancedOptionDisplayOrder` 定 —— 12-13 实测 **81 个键行**，各段键数 `通用 2 / 游戏 12 / UI 10 / HUD 24 / DAMAGE 6 / MAP 15 / GRAPHICS 3 / 指挥 9`。表里没有的键按字母序追加到本栏末尾；表里有但 345 已无或被 nil 的键被 `if AdvancedOptions[optionKey]` 跳过，所以**排序表行数 ≠ 界面条目数**。高级页实际条目 = 345 正文 **75** − nil **8** + 新增 **9** = **76 键**。
 
 `STATS` / `CROSSHAIR` 两栏已清空并退出预置表（`deathstats` 并入通用、4 条准星并入 HUD）→ 预置栏 **10 → 8**；两条预置行一并删掉，否则空栏只 `Print("Warning: Skipping empty category.")`（不崩，纯日志噪音）。`MISC` 同样不在预置列表且无条目 → 整栏不出现。
 
-**类内顺序不由 `AdvancedOptions` 的定义顺序决定**：`CreateAdvancedOptionsMenu()` 先按 `kAdvancedOptionDisplayOrder`（**77 键**）定序，表里没有的键按字母序追加到末尾。所以 post 里 `AddGameplayCheckbox` 的书写顺序**不影响界面**，要挪位置只能改这张表 —— 它也同时解决「父子分两端」：原版 `pairs(AdvancedOptions)` 是哈希序，父项与子项会分列两端、折叠联动看着失效。
+**类内顺序不由 `AdvancedOptions` 的定义顺序决定**：`CreateAdvancedOptionsMenu()` 先按 `kAdvancedOptionDisplayOrder`（**81 键**）定序，表里没有的键按字母序追加到末尾。所以 post 里 `AddGameplayCheckbox` 的书写顺序**不影响界面**，要挪位置只能改这张表 —— 它也同时解决「父子分两端」：原版 `pairs(AdvancedOptions)` 是哈希序，父项与子项会分列两端、折叠联动看着失效。
 
 **归属要点（谁在哪一栏）**
 
@@ -160,7 +160,7 @@ end
 |---|---|---|
 | HUD | `weaponDisplay` + 4 条准星（`hitindicator` / `crosshairscale` / `reloadindicator` / `reloadindicatorcolor`） | 与 `hudbars_*` / `exoweaponbars` 同属 HUD 条类控件；准星四条原来自成 `CROSSHAIR` 栏，因 `reloadindicatorcolor.parent = "reloadindicator"` 父子必须同栏 → 整组搬 |
 | 指挥 | `commWeaponDisplay` + 3 条 `isp_*`（`alienStructurePlacement` / `marineStructurePlacement` / `improvedRotationPlacement`）+ 5 条 345 自带（`marinecommselect` / `commqueue_playeronly` / `researchtimetooltip` / `commhighlight` / `commhighlightcolor`） | 只在指挥界面生效、或只影响指挥体验 |
-| 地图 | `weaponblips` 等 11 个（排序表 MAP 段） | 雾 4 条**不在**此栏：唯一来源是常用页 345 原生 `fogOfWarGroup`（§8.3 · D2），高级页既无定义也无排序键；`commhighlight` / `commhighlightcolor` 被 post 从 MAP 挪到指挥 |
+| 地图 | `minimap` 等 10 条 + `weaponblips` + 雾 4 条（`fogOfWar` 父项 + 3 个子项；排序表 MAP 段共 15 键） | 雾 4 条的唯一来源是 post 的 `AddGameplayCheckbox` / `AddGameplaySlider`（§8.3 · D），常用页无副本；`commhighlight` / `commhighlightcolor` 被 post 从 MAP 挪到指挥 |
 | 游戏 | `alien_weaponslots` / `drawviewmodel` 及 8 个形态子项 / `autopickup` / `autopickupbetter`（12 条） | 只影响本地操作与观感，不改对局判定 |
 | 通用 | `deathstats`（原 `STATS` 栏唯一一条，界面名「统计界面」）+ `castermode` + 重置按钮 | 单人 / 观战向，无对局归属；原 `STATS` 栏只此一条，并栏省一次点选 |
 | UI | （10 键，本组键一条也不在） | `hiveresearchdisplay` / `teamcooldowns` 两条死壳已按 P-16 nil 摘除，不再出现在任何栏（见下表 B 组 #15 / #16） |
@@ -188,34 +188,29 @@ end
 
 | # | optionPath | 界面名 | 生效性 | 依据 |
 |---|---|---|---|---|
-| 1 | `wd_enabled` | 武器弹药条 | 生效（即时） | 摘常用页 → post 登记 `344Reforge\AdvancedOptions.lua:59`；读者 `CNBalance\GUI\GUIUnitStatus.lua:974` + `CNBalance\Player_Client.lua:106` |
+| 1 | `wd_enabled` | 武器弹药条 | 生效（即时） | 摘常用页 → post 登记 `344Reforge\AdvancedOptions.lua:62`；读者 `CNBalance\GUI\GUIUnitStatus.lua:974` + `CNBalance\Player_Client.lua:106` |
 | 17 | `exoweaponbars` | exo 武器条 | **已生效** | 读者 `GUIExoWeaponBars.lua:161`；两道断点已补（`kShowAsClass["Exo"]` 9 → 10 条、`Script.Load` + `hideRight` 避让）；显示门已摘掉 `Client.kHideViewModel` |
 
-**D. 高级页 · 地图（1 条）**
+**D. 高级页 · 地图（5 条）**
 
 | # | optionPath | 界面名 | 生效性 | 依据 |
 |---|---|---|---|---|
 | 18 | `weaponblips` | 小地图武器图标 | 生效（即时） | `344Reforge\MapBlip.lua:395`（13 条色板 L404-429）；`immediateUpdate` 调 `UpdateWeaponBlipMode` |
+| 9 | `fogofwar_enabled` | 战争迷雾 | 生效（即时） | 注册点 `344Reforge\AdvancedOptions.lua` **L84**（`hideValues = { false }` 在 L85）；`immediateUpdate`（L90）→ `SyncFogOptions`（L70）写 `GUIMinimap.kFogBlipsEnabled`（`GUI\GUIMinimap.lua:31/789`）；服务端另读 `344Reforge\MapBlipMixin.lua:60/101` |
+| 10 | `fogofwar_fadeout_enabled` | 雾边缘淡出 | 生效（即时） | **L86**，`parent = "fogOfWar"` → 折叠/隐藏由 `hideValues` 机制管；写 `MapBlip.kFogFadeoutEnabled`（读者 `344Reforge\MapBlip.lua:20/492/616`） |
+| 11 | `fogofwar_opacity` | 雾不透明度 | 生效（即时） | **L87**（slider 0-1，步进 0.01，默认 0.8，`parent = "fogOfWar"`）；写 `MapBlip.kFogTransparency`（读者 `MapBlip.lua:18/490`） |
+| 12 | `fogofwar_grayness` | 雾灰度 | 生效（即时） | **L88**（slider 0-1，默认 0.75，`parent = "fogOfWar"`）；写 `MapBlip.kFogGrayness`（读者 `MapBlip.lua:19/476`） |
 
-**D2. 常用页 · 345 原生（4 条，即时生效）**
-
-唯一来源：`344Reforge/menu2/MenuData.lua` **L529-692** 的 `fogOfWarGroup`（对应 345 正文 L658-821，原样搬入、逐行零差异）；`AdvancedOptions.lua` / `AdvancedMenuData.lua` 对这 4 个 optionPath 零引用。
-
-| # | optionPath | 界面名 | 生效性 | 依据 |
-|---|---|---|---|---|
-| 9 | `fogofwar_enabled` | 战争迷雾 | 生效（即时） | `immediateUpdate` 写 `GUIMinimap.kFogBlipsEnabled`（`CNBalance\GUI\GUIMinimap.lua:30/789`）；服务端另读 `344Reforge\MapBlipMixin.lua:60/101` |
-| 10 | `fogofwar_fadeout_enabled` | 雾边缘淡出 | 生效（即时） | 写 `MapBlip.kFogFadeoutEnabled`（读者 `344Reforge\MapBlip.lua:20/492/616`）；`postInit` 跟随父项折叠 |
-| 11 | `fogofwar_opacity` | 雾不透明度 | 生效（即时） | 写 `MapBlip.kFogTransparency`（读者 `MapBlip.lua:18/490`） |
-| 12 | `fogofwar_grayness` | 雾灰度 | 生效（即时） | 写 `MapBlip.kFogGrayness`（读者 `MapBlip.lua:19/476`） |
+唯一来源：`344Reforge/AdvancedOptions.lua` **L84-88** + `menu2/AdvancedMenuData.lua` 排序表 MAP 段（`"weaponblips"` 之后 4 行）；常用页 `344Reforge/menu2/MenuData.lua` 对这 4 个 optionPath 零引用（345 原生 `fogOfWarGroup` 已整块删除，`git diff --no-index` 现为 **0 增 / 294 删**）。optionPath 全部沿用 345 原生 `fogofwar_*`，所以 `MapBlip.lua:18-20` 与 `GUIMinimap.lua:31` 的加载期取值不变，`immediateUpdate` 只负责改完立即推送。
 
 **E. 高级页 · 指挥（4 条，全部生效）**
 
 | # | optionPath | 界面名 | 生效性 | 依据 |
 |---|---|---|---|---|
-| 2 | `wd_comm_enabled` | 指挥看弹夹 | 生效（即时） | L60；`GUIUnitStatus.lua:975` → L1015-1018 |
-| 5 | `isp_alien_enabled` | 异形结构放置 | 生效 | L61；官方 345 `Commander_GhostStructure.lua:520` → L102 |
-| 6 | `isp_marine_enabled_2` | 陆战结构放置 | 生效 | L62；同上 L521 → L124 |
-| 7 | `isp_orientation_enabled` | 建造朝向改进 | 生效 | L63；同上 L523 → L371 吸角试探 |
+| 2 | `wd_comm_enabled` | 指挥看弹夹 | 生效（即时） | L63；`GUIUnitStatus.lua:975` → L1015-1018 |
+| 5 | `isp_alien_enabled` | 异形结构放置 | 生效 | L64；官方 345 `Commander_GhostStructure.lua:520` → L102 |
+| 6 | `isp_marine_enabled_2` | 陆战结构放置 | 生效 | L65；同上 L521 → L124 |
+| 7 | `isp_orientation_enabled` | 建造朝向改进 | 生效 | L66；同上 L523 → L371 吸角试探 |
 
 **F. 已摘除（3 条，有意）**
 
@@ -259,17 +254,21 @@ end
 ⇒ 教训：**「文件还在跑 345 正文」≠「功能生效」**，必须追到「谁创建这个 widget」—— 而且判据要**两道都查**（`kShowAsClass` 里有没有这个名字、加载方有没有 `Script.Load`），只看第二道会把 `exoweaponbars` 误判成死壳。仍不生效的 2 条与钉版无关（344 压根没该 HUD），**解钉也不会活** → **P-16**。
 ⇒ 折叠联动可用：`CreateAdvancedOptionPostInit_HideValues` 在 344 / 345 / 钉版三份 `menu2/AdvancedMenuData.lua` 的 L23 都存在，机制与正文版本无关。
 
-### §8.3 高级页 —— 我们 post 进去的 5 条：**全部生效**（雾 4 条已回常用页，见 D2）
+### §8.3 高级页 —— 我们 post 进去的 9 条：**全部生效**（含雾 4 条）
 
 | 分类 | 键 | 读者 | 现状 |
 |---|---|---|---|
 | HUD | `weaponDisplay`（`wd_enabled`） | `CNBalance/GUI/GUIUnitStatus.lua` L974 + `CNBalance/Player_Client.lua` L106 | **生效、即时**。345 的 `GetColorForWeapon` / `GetWeaponInfo` 是文件级 local → post 够不到，所以在两个 mod 文件里各带一份（与 A7 同机制） |
 | 指挥 | `commWeaponDisplay`（`wd_comm_enabled`） | `GUIUnitStatus.lua` L975 → L1015-1018 | **生效、即时**（指挥看陆战兵弹夹条走这条） |
-| 指挥 | `alienStructurePlacement`（`isp_alien_enabled`） | 官方 345 `Commander_GhostStructure.lua` L520 → L102；注册点 `344Reforge\AdvancedOptions.lua` **L61** | **生效**（选科技时重读） |
-| 指挥 | `marineStructurePlacement`（`isp_marine_enabled_2`） | 同上 L521 → L124；注册点 **L62** | **生效** |
-| 指挥 | `improvedRotationPlacement`（`isp_orientation_enabled`） | 同上 L523 → L371 吸角试探；注册点 **L63** | **生效** |
+| 指挥 | `alienStructurePlacement`（`isp_alien_enabled`） | 官方 345 `Commander_GhostStructure.lua` L520 → L102；注册点 `344Reforge\AdvancedOptions.lua` **L64** | **生效**（选科技时重读） |
+| 指挥 | `marineStructurePlacement`（`isp_marine_enabled_2`） | 同上 L521 → L124；注册点 **L65** | **生效** |
+| 指挥 | `improvedRotationPlacement`（`isp_orientation_enabled`） | 同上 L523 → L371 吸角试探；注册点 **L66** | **生效** |
+| 地图 | `fogOfWar`（`fogofwar_enabled`） | `GUIMinimap.kFogBlipsEnabled`（`GUI/GUIMinimap.lua:31` 加载期读 + L789 消费）；服务端 `MapBlipMixin.lua:60/101` | **生效、即时**：post **L84** 注册 + `hideValues = { false }`（L85）+ `immediateUpdate`（L90）→ `SyncFogOptions`；3 个子项随父项收放 |
+| 地图 | `fogOfWarFadeout`（`fogofwar_fadeout_enabled`） | `MapBlip.kFogFadeoutEnabled`（`344Reforge/MapBlip.lua:20/492/616`） | **生效、即时**（post **L86**，`parent = "fogOfWar"`） |
+| 地图 | `fogOfWarOpacity`（`fogofwar_opacity`） | `MapBlip.kFogTransparency`（`MapBlip.lua:18/490`） | **生效、即时**（post **L87**，slider 0-1 / 0.01 / 默认 0.8） |
+| 地图 | `fogOfWarGrayness`（`fogofwar_grayness`） | `MapBlip.kFogGrayness`（`MapBlip.lua:19/476`） | **生效、即时**（post **L88**，slider 0-1 / 默认 0.75） |
 
-雾这 4 条以前全死，是因为 345 的 6 个环节除 `FogOfWarEntity.lua`（344 无此文件）外都是钉版。解法不是解钉三个文件（那会连 CBM 一起带进来），而是把 `MapBlip` + `MapBlipMixin` 换成去 CBM 的 345 正文（底账 §3b）+ `GUIMinimap` 补门控。**UI 侧曾另起一套**：4 条写成 `AddGameplayCheckbox` / `AddGameplaySlider` 进高级页地图栏、靠 `GetAdvancedOption()` 拉取 → 只能重启（换图）生效，还要 `hideValues` 手工做折叠；12-13 按「不改自己那套」全部撤掉，改回 345 原生 `fogOfWarGroup` —— `immediateUpdate` 直接写类字段即时生效，折叠由 `postInit` 钩父项 `OnValueChanged`，重置按钮逐项自带。**唯一来源**：`344Reforge/menu2/MenuData.lua`，高级页两件对这 4 个 optionPath 零引用。23 条搬家（12→游戏、5→指挥、2→通用、4 准星→HUD）**不改变生效性**，只改 `category`。
+雾这 4 条以前全死，是因为 345 的 6 个环节除 `FogOfWarEntity.lua`（344 无此文件）外都是钉版。解法不是解钉三个文件（那会连 CBM 一起带进来），而是把 `MapBlip` + `MapBlipMixin` 换成去 CBM 的 345 正文（底账 §3b）+ `GUIMinimap` 补门控。**入口几经改向**：4 条最早写成 `AddGameplayCheckbox` / `AddGameplaySlider` 进高级页地图栏、只靠 `GetAdvancedOption()` 拉取 → 只能重启（换图）生效；12-13 一度整块撤掉、把 345 原生 `fogOfWarGroup` 插回常用页；同日又按「还是放 Advanced 栏」改回高级页，并补上先前缺的那一环 —— `AdvancedMenuData` 的 `CreateCheckboxEntry` / `CreateSliderEntry` 会把 `option.immediateUpdate` 透传给控件（L155 / L187），`menu2/wrappers/Option.lua:98-99` 挂 `OnValueChanged`，所以 post 里给 4 个键挂同一个 `SyncFogOptions`（`GetAdvancedOption` 取值 → 写类字段）就能即时生效；折叠与隐藏仍由 `parent` + `hideValues = { false }` 负责（机制见 §8.2 末）。**唯一来源**：`344Reforge/AdvancedOptions.lua` + 排序表；常用页 `MenuData.lua` 对这 4 个 optionPath 零引用。23 条搬家（12→游戏、5→指挥、2→通用、4 准星→HUD）**不改变生效性**，只改 `category`。
 `wd_*` 两条以前是死壳（读者在 345 `GUIUnitStatus.lua` 与 345 `Player_Client.lua` 的文件级 local 里），而 345 `GUIUnitStatus.lua` 另有 34 处 `GUI_SetIsVisible`，`NS2Utility.lua` 已钉 344（该函数为 nil）→ **不能换正文，只能 graft**。`isp_*` 三条则相反：逻辑在函数体内且依赖文件级 local → graft 不可行，走换正文。
 
 ### §8.4 三个容易误判的
@@ -280,7 +279,7 @@ end
 
 ### §8.5 汇总
 
-- **生效**：常用页 **132/132** 路径（含 345 新增的 `low-latency`、`voice-normalize`、整套超分与 `isp_shift_enabled`；雾 4 条属常用页 345 原生 `fogOfWarGroup`，即时生效）；高级页 344 原生 70 键 + `topbar_m/a` + `castermode` + 底账 §3b 复活的 `weaponblips` + §8.3 复活的 5 项（2 条 `wd_*` + 3 条 `isp_*`）+ §8.2 接线的 1 项（`exoweaponbars`）。颜色自定义 6 键与两条死壳 HUD 键已摘除。
+- **生效**：常用页 **132/132** 路径（含 345 新增的 `low-latency`、`voice-normalize`、整套超分与 `isp_shift_enabled`）；高级页 344 原生 70 键 + `topbar_m/a` + `castermode` + 底账 §3b 复活的 `weaponblips` + §8.3 复活的 9 项（2 条 `wd_*` + 3 条 `isp_*` + 4 条雾）+ §8.2 接线的 1 项（`exoweaponbars`）。颜色自定义 6 键与两条死壳 HUD 键已摘除。
 - **不生效（2 条，已于 12-12 按 P-16 隐藏）**：`hiveresearchdisplay` / `teamcooldowns`，死因只有一类 —— 345 独有 HUD widget 从未被创建。`exoweaponbars` 起服实测前不算闭合 → 底账 §12.9。
 - 处置进度：**P-16 隐藏 ✅ / P-19 补 `sv_fog` ✅ / P-17 与 P-24 汉化 ✅**；P-18 建议不做；P-20 未勾（本轮已说明内容）。
 - 反向一条：344 独有的 `graphics/textureManagement`（GPU 显存档）被 345 删了，exe 字面量 0 → 345 引擎本来就不读，不补。
@@ -305,7 +304,7 @@ end
 |---|---|---|---|
 | U07 | 机甲武器条：显示左右手武器与过热，可用高级选项关闭 | `lua\CNBalance\GUI\GUIExoWeaponBars.lua` · `GUIAdvancedHUDBars.lua` | §8.2 / #17 `exoweaponbars` |
 | U10 | 准星指向武器时显示该武器的剩余弹匣条，并按武器类型着色 | `lua\CNBalance\GUI\GUIUnitStatus.lua` · `Player_Client.lua` | §8.3 / #1 `wd_enabled` · #2 `wd_comm_enabled` |
-| U11 | 小地图可关掉迷雾图标 | `lua\CNBalance\GUI\GUIMinimap.lua` + 常用页 `lua\CNBalance\344Reforge\menu2\MenuData.lua` 的 `fogOfWarGroup` | §8.3 / D2 #9 `fogofwar_enabled`（345 原生入口） |
+| U11 | 小地图可关掉迷雾图标 | `lua\CNBalance\GUI\GUIMinimap.lua` + 高级页 `lua\CNBalance\344Reforge\AdvancedOptions.lua`（post，`SyncFogOptions`）+ `menu2\AdvancedMenuData.lua` 排序表 | §8.3 / D #9 `fogofwar_enabled`（4 条全在高级页地图栏） |
 | U12 | 地上的落地武器按类型着色，一眼分清 | `lua\CNBalance\Player_Client.lua` | 本节（`GetColorForWeapon` 随 `wd_enabled` 链 graft） |
 
 ## 待你点选
