@@ -47,7 +47,6 @@ Plugin.DefaultConfig = {
     PrewarmScoreInField = 10,
     FloorCredit = 6,
     WaitPass = {
-        Enabled = false,
         ServerID = 0,
         MinScore = 30,
         SharedFile = "config://../CNPrewarmPass.json",
@@ -76,7 +75,6 @@ do
     Validator:AddFieldRule( "PrewarmScoreInField",  Validator.IsType( "number", Plugin.DefaultConfig.PrewarmScoreInField))
     Validator:AddFieldRule( "FloorCredit",  Validator.IsType( "number", Plugin.DefaultConfig.FloorCredit))
     Validator:AddFieldRule( "WaitPass",  Validator.IsType( "table", Plugin.DefaultConfig.WaitPass))
-    Validator:AddFieldRule( "WaitPass.Enabled",  Validator.IsType( "boolean", Plugin.DefaultConfig.WaitPass.Enabled))
     Validator:AddFieldRule( "WaitPass.ServerID",  Validator.IsType( "number", Plugin.DefaultConfig.WaitPass.ServerID))
     Validator:AddFieldRule( "WaitPass.MinScore",  Validator.IsType( "number", Plugin.DefaultConfig.WaitPass.MinScore))
     Validator:AddFieldRule( "WaitPass.SharedFile",  Validator.IsType( "string", Plugin.DefaultConfig.WaitPass.SharedFile))
@@ -237,6 +235,14 @@ local function ResolveWaitPassTarget(_config)
     return preset.Address or "", preset.Name or string.format("服务器%s", _config.ServerID or 0)
 end
 
+local function IsWaitPassScoreEnabled(self)
+    local multiplier = self.Config.ScoreMultiplier
+    if GetLiveHour() >= self.Config.Restriction.Hour then
+        return multiplier.Idle > 0 or multiplier.Active > 0
+    end
+    return multiplier.Restricted > 0 or multiplier.RestrictedActive > 0
+end
+
 local function GrantWaitPass(self, clientID)
     local config = self.Config.WaitPass
     if not config.SharedFile or config.SharedFile == "" then return false end
@@ -269,11 +275,20 @@ local function GrantWaitPass(self, clientID)
 end
 
 function Plugin:CommandGotoBattlefield(_client)
-    local config = self.Config.WaitPass
-    if not config or not config.Enabled then return end
-
     local clientID = _client:GetUserId()
     if clientID <= 0 then return end
+
+    local config = self.Config.WaitPass
+    if config.ServerID <= 0 then
+        Shine:NotifyDualColour(_client, kErrorColor[1], kErrorColor[2], kErrorColor[3], self.kPrefix, 255, 255, 255,
+                "服务器未开启分流机制.")
+        return
+    end
+    if not IsWaitPassScoreEnabled(self) then
+        Shine:NotifyDualColour(_client, kErrorColor[1], kErrorColor[2], kErrorColor[3], self.kPrefix, 255, 255, 255,
+                "服务器当前未处于分流时段.")
+        return
+    end
 
     local data = self.MemberInfos[clientID]
     local score = data and data.score or 0
@@ -293,11 +308,17 @@ function Plugin:CommandGotoBattlefield(_client)
 
     local address, serverName = ResolveWaitPassTarget(config)
     if address == "" then
-        Shared.Message(string.format("[战局预热] serverswitchvote 预设表缺少 ServerID=%s 的地址,无法跳转.", config.ServerID or 0))
+        Shared.Message(string.format("[战局预热] serverswitchvote 预设表缺少 ServerID=%s 的地址,无法跳转.", config.ServerID))
+        Shine:NotifyDualColour(_client, kErrorColor[1], kErrorColor[2], kErrorColor[3], self.kPrefix, 255, 255, 255,
+                "分流目标未配置,请联系管理员.")
         return
     end
 
-    if not GrantWaitPass(self, clientID) then return end
+    if not GrantWaitPass(self, clientID) then
+        Shine:NotifyDualColour(_client, kErrorColor[1], kErrorColor[2], kErrorColor[3], self.kPrefix, 255, 255, 255,
+                "获取入场预留位失败,请稍后重试.")
+        return
+    end
 
     Shine:NotifyDualColour(_client, kPrewarmColor[1], kPrewarmColor[2], kPrewarmColor[3], self.kPrefix, 255, 255, 255,
             string.format("凭%d[预热分]获得<%s>入场预留,%d秒后自动前往...",
@@ -313,7 +334,8 @@ end
 
 local function NotifyWaitPassReady(self, _client, _clientID)
     local config = self.Config.WaitPass
-    if not config or not config.Enabled then return end
+    if config.ServerID <= 0 then return end
+    if not IsWaitPassScoreEnabled(self) then return end
 
     local data = self.MemberInfos[_clientID]
     local score = data and data.score or 0
@@ -375,7 +397,7 @@ local function TrackClient(self, _client, _clientID)
             local rankHint = rankChange > 0 and string.format(" 排名上升%d位!", rankChange)
                     or (rankChange < 0 and string.format(" 排名下降%d位", -rankChange) or "")
             Shine:NotifyDualColour( _client, kPrewarmColor[1], kPrewarmColor[2], kPrewarmColor[3], self.kPrefix, 255, 255, 255,
-                    string.format("预热分+%.1f(%s倍率x%g),当前[%.1f]分(第%d/%d名)%s",
+                    string.format("预热分+%.1f(%sx%g),当前[%.1f]分(第%d/%d名)%s",
                             scoreGained / 60, activePlayed and "活跃" or "非活跃", trackTimeMultiplier, prewarmData.score / 60, rank, total, rankHint) )
             prevData.lastNotifyRank = rank
         end
@@ -924,8 +946,8 @@ function Plugin:ClientConfirmConnect( _client )
     if clientID <= 0 then return end
 
     local waitPass = self.Config.WaitPass
-    if waitPass and waitPass.Enabled then
-        local minScore = waitPass.MinScore or 30
+    if waitPass.ServerID > 0 and IsWaitPassScoreEnabled(self) then
+        local minScore = waitPass.MinScore
         self:SimpleTimer(5, function()
             local client = Shine.GetClientByNS2ID(clientID)
             if not client then return end
