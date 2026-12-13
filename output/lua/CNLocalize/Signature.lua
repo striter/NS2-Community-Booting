@@ -1,10 +1,5 @@
 local kSignatureOptionsKey = "CN_Signature"
 
-if not CN_SetSignatureMessageRegistered then
-    Shared.RegisterNetworkMessage("SetSignature", { signature = "string (80)" })
-    CN_SetSignatureMessageRegistered = true
-end
-
 function PushPlayerSignature(value)
     value = value or ""
     Client.SetOptionString(kSignatureOptionsKey, value)

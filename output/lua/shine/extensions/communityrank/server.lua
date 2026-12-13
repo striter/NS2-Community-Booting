@@ -1188,11 +1188,6 @@ function Plugin:CreateMessageCommands()
     self:BindCommand( "sh_history", "history", CheckHistory,true )
         :Help( "查询我的社区历史记录." )
 
-    if not CN_SetSignatureMessageRegistered then
-        Shared.RegisterNetworkMessage("SetSignature", { signature = "string (80)" })
-        CN_SetSignatureMessageRegistered = true
-    end
-
     local function SetSignature(_client,_signature)
         if not _client then return end
         _signature = (_signature or ""):match("^%s*(.-)%s*$")
