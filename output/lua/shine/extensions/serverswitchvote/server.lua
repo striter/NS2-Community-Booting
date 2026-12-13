@@ -77,6 +77,11 @@ function Plugin:RedirectClient(_client, _address)
 	Server.SendNetworkMessage(_client, "Redirect",{ ip = _address }, true)
 end
 
+function Plugin:GetPresetAddress(_index)
+	local data = self.PresetServers and self.PresetServers[_index]
+	return data and data.Address
+end
+
 function Plugin:ProcessRecallPenalty( Client )
 
 	local recallPenaltyCount = self.RedirHistory.RecallPenaltyCount or 0
@@ -183,7 +188,7 @@ function Plugin:PassiveVote()
 	end
 
 	local presetServer = self.PresetServers[config.ToServer]
-	StartVote("VoteSwitchServer", nil, { ip = presetServer.Address , name = presetServer.Name  or "No Name", onlyAccepted = true, failReward = config.RewardCredit,voteRequired = config.RedirCount })
+	StartVote("VoteSwitchServer", nil, { serverIndex = config.ToServer , name = presetServer.Name  or "No Name", onlyAccepted = true, failReward = config.RewardCredit,voteRequired = config.RedirCount })
 end
 
 local function NotifyRedirectProgression(self, _playerCount, _ignoreTeams)
@@ -398,7 +403,7 @@ function Plugin:CreateCommands()
 
 		Shine:NotifyDualColour(_client,146, 43, 33,kPrefix,253, 237, 236,string.format("已发起换服投票:目标服[%s]<%s>,需求人数[%s],特权[%s]",presetServer.Name or "No Name",presetServer.Address,tostring(voteRequired),failReward and "开启" or "关闭"))
 
-		StartVote("VoteSwitchServer", nil, { ip = presetServer.Address , name = presetServer.Name  or "No Name", onlyAccepted = true, failReward = failReward,voteRequired = voteRequired })
+		StartVote("VoteSwitchServer", nil, { serverIndex = serverID , name = presetServer.Name  or "No Name", onlyAccepted = true, failReward = failReward,voteRequired = voteRequired })
 	end
 	self:BindCommand( "sh_redir_vote", "redir_vote", TestPassiveVote)
 		:AddParam{ Type = "number", Help = "目标服务器ID", Optional = true, Round = true, Min = 1, Max = 12 }

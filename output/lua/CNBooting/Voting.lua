@@ -529,10 +529,10 @@ if Client then
                         for _, data in ipairs(ssv.QueryServers) do
                             if data.Amount ~= 0 then
                                 table.insert(menuItems, { text = string.format(Locale.ResolveString("VOTE_SWITCH_SERVER_ELEMENT"),data.ID, data.Name,string.format("%s人", data.Amount)),
-                                                          extraData = { ip = data.Address , name = data.Name ,onlyAccepted = true , voteRequired = data.Amount } })
+                                                          extraData = { serverIndex = data.ID , name = data.Name ,onlyAccepted = true , voteRequired = data.Amount } })
                             else
                                 table.insert(menuItems, { text = string.format(Locale.ResolveString("VOTE_SWITCH_SERVER_ELEMENT"),data.ID, data.Name,"所有人"),
-                                                          extraData = { ip = data.Address , name = data.Name , onlyAccepted = false } } )
+                                                          extraData = { serverIndex = data.ID , name = data.Name , onlyAccepted = false } } )
                             end
                         end
                     else
@@ -543,11 +543,14 @@ if Client then
 
                 voteMenu:AddMainMenuOption(Locale.ResolveString("VOTE_SWITCH_SERVER"), GetServerList, function( msg )
                     if msg.invalid then return end
-                    AttemptToStartVote("VoteSwitchServer", { ip = msg.ip , name = msg.name,onlyAccepted = msg.onlyAccepted,voteRequired = msg.voteRequired })
+                    AttemptToStartVote("VoteSwitchServer", { serverIndex = msg.serverIndex , name = msg.name,onlyAccepted = msg.onlyAccepted,voteRequired = msg.voteRequired })
                 end)
                 
                 AddVoteStartListener( "VoteSwitchServer", 	function( msg )
-                    return string.format(msg.onlyAccepted and Locale.ResolveString("VOTE_SWITCH_SERVER_QUERY") or Locale.ResolveString("VOTE_SWITCH_SERVER_QUERY_ALL"),msg.name)
+                    if msg.onlyAccepted then
+                        return string.format(Locale.ResolveString("VOTE_SWITCH_SERVER_QUERY"),msg.name,msg.voteRequired)
+                    end
+                    return string.format(Locale.ResolveString("VOTE_SWITCH_SERVER_QUERY_ALL"),msg.name)
                 end )
         end
 
@@ -578,7 +581,7 @@ RegisterVoteType("VoteKillAll", { })
 RegisterVoteType("VoteBotsCount", {count = "integer"})
 RegisterVoteType("VoteBotsDoom", {team = "integer"})
 RegisterVoteType("VoteRandomScale", {})
-RegisterVoteType("VoteSwitchServer", { ip = "string (25)" , name = "string (32)" , onlyAccepted = "boolean" , voteRequired = "integer",failReward = "float (0 to 2 by 0.1)"} )
+RegisterVoteType("VoteSwitchServer", { serverIndex = "integer (0 to 64)" , name = "string (32)" , onlyAccepted = "boolean" , voteRequired = "integer",failReward = "float (0 to 2 by 0.1)"} )
 
 if Client then
     local function GetPlayerList()
@@ -646,10 +649,12 @@ end
 if Server then
 
     SetVoteSuccessfulCallback( "VoteSwitchServer", 1, function( msg )
-        --Shared.Message(msg.name .. " " .. msg.ip .. " " .. tostring(msg.onlyAccepted) .. " " .. tostring(#activeVoteResults))
+        local ssvEnabled, ssv = Shine:IsExtensionEnabled( "serverswitchvote" )
+        local address = ssvEnabled and ssv:GetPresetAddress(msg.serverIndex)
+        if not address then return end
         if msg.onlyAccepted then
             local acceptClients = {}
-            local message = {ip = msg.ip}
+            local message = {ip = address}
             local count = math.min(#activeVoteResults.voters,msg.voteRequired)
             for i = 1, #activeVoteResults.voters do
                 local voterId = activeVoteResults.voters[i]
@@ -669,16 +674,15 @@ if Server then
                 end
             end
 
-            local ssvEnabled, ssv = Shine:IsExtensionEnabled( "serverswitchvote" )
             if ssvEnabled then
-                ssv:RedirClientsWithPenalty(msg.ip,acceptClients,count)
+                ssv:RedirClientsWithPenalty(address,acceptClients,count)
             else
                 for _,client in pairs(acceptClients) do
                     Server.SendNetworkMessage(client,"Redirect",message, true)
                 end
             end
         else
-            Server.SendNetworkMessage("Redirect",{ ip = msg.ip }, true)
+            Server.SendNetworkMessage("Redirect",{ ip = address }, true)
         end
     end )
     

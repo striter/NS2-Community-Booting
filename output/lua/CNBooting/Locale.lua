@@ -1,7 +1,7 @@
 if Locale.kTranslateMessage then
     Locale.kTranslateMessage["VOTE_SWITCH_SERVER"] = "投票换服"
     Locale.kTranslateMessage["VOTE_SWITCH_SERVER_ELEMENT"] = "[%i]<%s> : %s"
-    Locale.kTranslateMessage["VOTE_SWITCH_SERVER_QUERY"] = "<%s> 正在组建新战局"
+    Locale.kTranslateMessage["VOTE_SWITCH_SERVER_QUERY"] = "<%s> 正在组建新战局,需要 %i 名乘客前往"
     Locale.kTranslateMessage["VOTE_SWITCH_SERVER_QUERY_ALL"] = "将所有人送去 <%s>?"
     Locale.kTranslateMessage["VOTE_SWITCH_SERVER_INVALID"] = "主动投票换服已被禁用,请联系管理发起换服."
     
@@ -108,7 +108,7 @@ end
 if Locale.kLocales then
     Locale.kLocales["VOTE_SWITCH_SERVER"] = "Vote Switch Server"
     Locale.kLocales["VOTE_SWITCH_SERVER_ELEMENT"] = "[i]<%s> : %s"
-    Locale.kLocales["VOTE_SWITCH_SERVER_QUERY"] = "<%s> is starting a new game!"
+    Locale.kLocales["VOTE_SWITCH_SERVER_QUERY"] = "<%s> is starting a new game! %i passengers needed"
     Locale.kLocales["VOTE_SWITCH_SERVER_QUERY_ALL"] = "Send every one to <%s>?"
     Locale.kLocales["VOTE_SWITCH_SERVER_INVALID"] = "Client server switch vote been disabled.Contact admin to begin vote."
 

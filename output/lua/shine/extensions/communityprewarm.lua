@@ -46,6 +46,12 @@ Plugin.DefaultConfig = {
     },
     PrewarmScoreInField = 10,
     FloorCredit = 6,
+    WaitPass = {
+        Enabled = false,
+        ServerID = 0,
+        MinScore = 30,
+        SharedFile = "config://../CNPrewarmPass.json",
+    },
 }
 
 Plugin.kPrefix = "[战局预热]"
@@ -69,6 +75,11 @@ do
     Validator:AddFieldRule( "LateGameAward.ActiveDurationNormalized",  Validator.IsType( "number", Plugin.DefaultConfig.LateGameAward.ActiveDurationNormalized))
     Validator:AddFieldRule( "PrewarmScoreInField",  Validator.IsType( "number", Plugin.DefaultConfig.PrewarmScoreInField))
     Validator:AddFieldRule( "FloorCredit",  Validator.IsType( "number", Plugin.DefaultConfig.FloorCredit))
+    Validator:AddFieldRule( "WaitPass",  Validator.IsType( "table", Plugin.DefaultConfig.WaitPass))
+    Validator:AddFieldRule( "WaitPass.Enabled",  Validator.IsType( "boolean", Plugin.DefaultConfig.WaitPass.Enabled))
+    Validator:AddFieldRule( "WaitPass.ServerID",  Validator.IsType( "number", Plugin.DefaultConfig.WaitPass.ServerID))
+    Validator:AddFieldRule( "WaitPass.MinScore",  Validator.IsType( "number", Plugin.DefaultConfig.WaitPass.MinScore))
+    Validator:AddFieldRule( "WaitPass.SharedFile",  Validator.IsType( "string", Plugin.DefaultConfig.WaitPass.SharedFile))
     for i, tierData in ipairs(Plugin.DefaultConfig.Tier) do
         Validator:AddFieldRule( string.format("Tier.%d.Member", i),  Validator.IsType( "number", 0 ))
     end
@@ -77,6 +88,8 @@ end
 
 local kPrewarmColor = { 235, 152, 78 }
 local kErrorColor = { 236, 112, 99 }
+local kWaitPassExpireSeconds = 60
+local kRedirectDelay = 5
 
 local kPrewarmFile = "config://shine/temp/prewarm.json"
 local kPrewarmAward = "config://shine/temp/prewarmLastDay.json"
@@ -192,6 +205,128 @@ local function GetPlayerRank(self, _clientID)
     return rank, table.Count(self.MemberInfos)
 end
 
+local function ReadWaitPassFile(_path)
+    local file = io.open(_path, "r")
+    if not file then return nil end
+
+    local contents = file:read("*all")
+    file:close()
+    if not contents or contents == "" then return nil end
+
+    local data = json.decode(contents)
+    if type(data) ~= "table" then return nil end
+    return data
+end
+
+local function WriteWaitPassFile(_path, _data)
+    local file = io.open(_path, "w")
+    if not file then return false end
+
+    file:write(json.encode(_data))
+    file:close()
+    return true
+end
+
+local function ResolveWaitPassTarget(_config)
+    local ssvEnabled, ssv = Shine:IsExtensionEnabled("serverswitchvote")
+    if not ssvEnabled or not ssv or not ssv.PresetServers then return "" end
+
+    local preset = ssv.PresetServers[_config.ServerID]
+    if not preset then return "" end
+
+    return preset.Address or "", preset.Name or string.format("服务器%s", _config.ServerID or 0)
+end
+
+local function GrantWaitPass(self, clientID)
+    local config = self.Config.WaitPass
+    if not config.SharedFile or config.SharedFile == "" then return false end
+
+    local sectionKey = tostring(config.ServerID or 0)
+    local now = os.time()
+    local shared = ReadWaitPassFile(config.SharedFile) or {}
+    local section = shared[sectionKey]
+    if type(section) ~= "table" then
+        section = {}
+        shared[sectionKey] = section
+    end
+
+    for id, entry in pairs(section) do
+        local expire = type(entry) == "table" and tonumber(entry.expire) or tonumber(entry)
+        if not expire or expire <= now then
+            section[id] = nil
+        end
+    end
+
+    section[tostring(clientID)] = {
+        expire = now + kWaitPassExpireSeconds,
+    }
+
+    if not WriteWaitPassFile(config.SharedFile, shared) then
+        Shared.Message("[战局预热] 无法写入候车室凭证: " .. config.SharedFile)
+        return false
+    end
+    return true
+end
+
+function Plugin:CommandGotoBattlefield(_client)
+    local config = self.Config.WaitPass
+    if not config or not config.Enabled then return end
+
+    local clientID = _client:GetUserId()
+    if clientID <= 0 then return end
+
+    local data = self.MemberInfos[clientID]
+    local score = data and data.score or 0
+    if score < config.MinScore * 60 then
+        Shine:NotifyDualColour(_client, kErrorColor[1], kErrorColor[2], kErrorColor[3], self.kPrefix, 255, 255, 255,
+                string.format("预热分不足:当前%d分,需要%d分.", math.floor(score / 60), config.MinScore))
+        return
+    end
+
+    local playerCount = Shine.GetHumanPlayerCount()
+    local maxPlayers = self.Config.Restriction.Player
+    if playerCount >= maxPlayers then
+        Shine:NotifyDualColour(_client, kErrorColor[1], kErrorColor[2], kErrorColor[3], self.kPrefix, 255, 255, 255,
+                string.format("当前服内人数%d已达分流上限%d人,暂不能前往战场.", playerCount, maxPlayers))
+        return
+    end
+
+    local address, serverName = ResolveWaitPassTarget(config)
+    if address == "" then
+        Shared.Message(string.format("[战局预热] serverswitchvote 预设表缺少 ServerID=%s 的地址,无法跳转.", config.ServerID or 0))
+        return
+    end
+
+    if not GrantWaitPass(self, clientID) then return end
+
+    Shine:NotifyDualColour(_client, kPrewarmColor[1], kPrewarmColor[2], kPrewarmColor[3], self.kPrefix, 255, 255, 255,
+            string.format("凭%d[预热分]获得<%s>入场预留,%d秒后自动前往...",
+                    math.floor(score / 60), serverName, kRedirectDelay))
+
+    self:SimpleTimer(kRedirectDelay, function()
+        local client = Shine.GetClientByNS2ID(clientID)
+        if client then
+            Server.SendNetworkMessage(client, "Redirect", { ip = address }, true)
+        end
+    end)
+end
+
+local function NotifyWaitPassReady(self, _client, _clientID)
+    local config = self.Config.WaitPass
+    if not config or not config.Enabled then return end
+
+    local data = self.MemberInfos[_clientID]
+    local score = data and data.score or 0
+    if score < config.MinScore * 60 then return end
+    if Shine.GetHumanPlayerCount() >= self.Config.Restriction.Player then return end
+
+    local address, serverName = ResolveWaitPassTarget(config)
+    if address == "" then return end
+
+    Shine:NotifyDualColour(_client, kPrewarmColor[1], kPrewarmColor[2], kPrewarmColor[3], self.kPrefix, 255, 255, 255,
+            string.format("预热分已达%d分,可输入 !goto_battlefield 前往<%s>并获取入场预留位.", math.floor(score / 60), serverName))
+end
+
 local function TrackClient(self, _client, _clientID)
     local now = Shared.GetTime()
 
@@ -240,8 +375,8 @@ local function TrackClient(self, _client, _clientID)
             local rankHint = rankChange > 0 and string.format(" 排名上升%d位!", rankChange)
                     or (rankChange < 0 and string.format(" 排名下降%d位", -rankChange) or "")
             Shine:NotifyDualColour( _client, kPrewarmColor[1], kPrewarmColor[2], kPrewarmColor[3], self.kPrefix, 255, 255, 255,
-                    string.format("预热分+%d,当前[%d]分(第%d/%d名)%s",
-                            scoreGained, math.floor(prewarmData.score / 60), rank, total, rankHint) )
+                    string.format("预热分+%.1f(%s倍率x%g),当前[%.1f]分(第%d/%d名)%s",
+                            scoreGained / 60, activePlayed and "活跃" or "非活跃", trackTimeMultiplier, prewarmData.score / 60, rank, total, rankHint) )
             prevData.lastNotifyRank = rank
         end
     end
@@ -503,6 +638,11 @@ function Plugin:TrackWithInterval()
         SavePersistent(self)
     end
     TrackAllClients(self)
+    for client in Shine.IterateClients() do
+        if not client:GetIsVirtual() then
+            NotifyWaitPassReady(self, client, client:GetUserId())
+        end
+    end
     self:SimpleTimer(60, function() self:TrackWithInterval() end)
 end
 
@@ -783,6 +923,17 @@ function Plugin:ClientConfirmConnect( _client )
     local clientID = _client:GetUserId()
     if clientID <= 0 then return end
 
+    local waitPass = self.Config.WaitPass
+    if waitPass and waitPass.Enabled then
+        local minScore = waitPass.MinScore or 30
+        self:SimpleTimer(5, function()
+            local client = Shine.GetClientByNS2ID(clientID)
+            if not client then return end
+            Shine:NotifyDualColour(client, kPrewarmColor[1], kPrewarmColor[2], kPrewarmColor[3], self.kPrefix, 255, 255, 255,
+                    string.format("服务器已开启预热分流机制,预热分数达到%d分后,可获得主服务器预留位.", minScore))
+        end)
+    end
+
     local data = GetPlayerData(self,clientID)
     local player = _client:GetControllingPlayer()
     data.name = player:GetName()
@@ -857,6 +1008,12 @@ function Plugin:OnPlayerCommunityDataReceived(_client, data)
 end
 
 function Plugin:CreateMessageCommands()
+    self:BindCommand( "sh_goto_battlefield", "goto_battlefield", function(_client)
+        if _client then
+            self:CommandGotoBattlefield(_client)
+        end
+    end ):Help( "使用预热分前往战场(需预热分达标且当前服人数未超限)." )
+
     self:BindCommand( "sh_prewarm_status", "prewarm_status", function(_client)
         if not NotifyClient(self,_client,_client:GetUserId()) then
             local data = self.MemberInfos[_client:GetUserId()]

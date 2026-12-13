@@ -39,6 +39,10 @@ Plugin.DefaultConfig = {
 	},
     MaxHourByPass = -1,
     ServerStayReservedSeconds = 600,
+    WaitPass = {
+        Enabled = false,
+        SharedFile = "config://../CNPrewarmPass.json",
+    },
 }
 
 Plugin.CheckConfig = true
@@ -49,6 +53,9 @@ do
 	Validator:AddFieldRule( "SlotType", Validator.InEnum( Plugin.SlotType, Plugin.SlotType.PLAYABLE ) )
 	Validator:AddFieldRule( "DynamicSlot",  Validator.IsType( "table", Plugin.DefaultConfig.DynamicSlot  ))
     Validator:AddFieldRule( "MaxHourByPass",  Validator.IsType( "number", Plugin.DefaultConfig.MaxHourByPass  ))
+	Validator:AddFieldRule( "WaitPass",  Validator.IsType( "table", Plugin.DefaultConfig.WaitPass ))
+	Validator:AddFieldRule( "WaitPass.Enabled",  Validator.IsType( "boolean", Plugin.DefaultConfig.WaitPass.Enabled ))
+	Validator:AddFieldRule( "WaitPass.SharedFile",  Validator.IsType( "string", Plugin.DefaultConfig.WaitPass.SharedFile ))
 	Plugin.ConfigValidator = Validator
 end
 
@@ -60,6 +67,8 @@ function Plugin:Initialise()
 	self.Enabled = true
 	self.MemberSlotPending = {}
 	self.SlotNoticeSent = {}
+	self.WaitPass = {}
+	self:LoadWaitPass()
 
 	return true
 end
@@ -178,6 +187,45 @@ function Plugin:GetRealPlayerCount()
 	return GetNumPlayersTotal() - 1
 end
 
+function Plugin:LoadWaitPass()
+	local config = self.Config.WaitPass
+	if not config or not config.Enabled then return false end
+	if not config.SharedFile or config.SharedFile == "" then return false end
+
+	local file = io.open( config.SharedFile, "r" )
+	if not file then
+		if not self.WaitPassWarned then
+			self.WaitPassWarned = true
+			Shared.Message( "[预留位] 无法读取候车室凭证: " .. config.SharedFile )
+		end
+		return false
+	end
+	self.WaitPassWarned = nil
+
+	local contents = file:read( "*all" )
+	file:close()
+	if not contents or contents == "" then return false end
+
+	local shared = json.decode( contents )
+	if type( shared ) ~= "table" then return false end
+
+	local now = os.time()
+	local waitPass = {}
+	for _, section in pairs( shared ) do
+		if type( section ) == "table" then
+			for id, entry in pairs( section ) do
+				local steamId = tonumber( id )
+				local expireTime = type( entry ) == "table" and tonumber( entry.expire ) or tonumber( entry )
+				if steamId and expireTime and expireTime > now and ( waitPass[ steamId ] or 0 ) < expireTime then
+					waitPass[ steamId ] = expireTime
+				end
+			end
+		end
+	end
+	self.WaitPass = waitPass
+	return true
+end
+
 function Plugin:GetRealClientCount()
 	return GetNumClientsTotal() - 1
 end
@@ -213,6 +261,17 @@ function Plugin:IsLongInactive(_clientID)
 end
 
 function Plugin:HasReservedSlotAccess(_clientID)
+    local now = os.time()
+    local waitPassExpire = self.WaitPass[ _clientID ]
+    if not waitPassExpire or waitPassExpire <= now then
+        self:LoadWaitPass()
+        waitPassExpire = self.WaitPass[ _clientID ]
+    end
+
+    if waitPassExpire and waitPassExpire > now then
+        return true, "候车室等待预留"
+    end
+
     if self:IsLongInactive( _clientID ) then
         return true, "回归预留位"
     end
