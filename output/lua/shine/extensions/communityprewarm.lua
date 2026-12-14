@@ -49,7 +49,7 @@ Plugin.DefaultConfig = {
     WaitPass = {
         ServerID = 0,
         MinScore = 30,
-        SharedFile = "config://../CNPrewarmPass.json",
+        SharedFile = "temp://CNPrewarmPass.json",
     },
 }
 
@@ -274,7 +274,32 @@ local function GrantWaitPass(self, clientID)
     return true
 end
 
-function Plugin:CommandGotoBattlefield(_client)
+local function DispatchWaitPass(self, _client, _clientID, config)
+    local address, serverName = ResolveWaitPassTarget(config)
+    if address == "" then
+        Shared.Message(string.format("[战局预热] serverswitchvote 预设表缺少 ServerID=%s 的地址,无法跳转.", config.ServerID))
+        Shine:NotifyDualColour(_client, kErrorColor[1], kErrorColor[2], kErrorColor[3], self.kPrefix, 255, 255, 255,
+                "分流目标未配置,请联系管理员.")
+        return nil
+    end
+
+    if not GrantWaitPass(self, _clientID) then
+        Shine:NotifyDualColour(_client, kErrorColor[1], kErrorColor[2], kErrorColor[3], self.kPrefix, 255, 255, 255,
+                "获取入场预留位失败,请稍后重试.")
+        return nil
+    end
+
+    self:SimpleTimer(kRedirectDelay, function()
+        local client = Shine.GetClientByNS2ID(_clientID)
+        if client then
+            Server.SendNetworkMessage(client, "Redirect", { ip = address }, true)
+        end
+    end)
+
+    return serverName
+end
+
+function Plugin:CommandDeploy(_client)
     local clientID = _client:GetUserId()
     if clientID <= 0 then return end
 
@@ -306,30 +331,12 @@ function Plugin:CommandGotoBattlefield(_client)
         return
     end
 
-    local address, serverName = ResolveWaitPassTarget(config)
-    if address == "" then
-        Shared.Message(string.format("[战局预热] serverswitchvote 预设表缺少 ServerID=%s 的地址,无法跳转.", config.ServerID))
-        Shine:NotifyDualColour(_client, kErrorColor[1], kErrorColor[2], kErrorColor[3], self.kPrefix, 255, 255, 255,
-                "分流目标未配置,请联系管理员.")
-        return
-    end
-
-    if not GrantWaitPass(self, clientID) then
-        Shine:NotifyDualColour(_client, kErrorColor[1], kErrorColor[2], kErrorColor[3], self.kPrefix, 255, 255, 255,
-                "获取入场预留位失败,请稍后重试.")
-        return
-    end
+    local serverName = DispatchWaitPass(self, _client, clientID, config)
+    if not serverName then return end
 
     Shine:NotifyDualColour(_client, kPrewarmColor[1], kPrewarmColor[2], kPrewarmColor[3], self.kPrefix, 255, 255, 255,
             string.format("凭%d[预热分]获得<%s>入场预留,%d秒后自动前往...",
                     math.floor(score / 60), serverName, kRedirectDelay))
-
-    self:SimpleTimer(kRedirectDelay, function()
-        local client = Shine.GetClientByNS2ID(clientID)
-        if client then
-            Server.SendNetworkMessage(client, "Redirect", { ip = address }, true)
-        end
-    end)
 end
 
 local function NotifyWaitPassReady(self, _client, _clientID)
@@ -346,7 +353,7 @@ local function NotifyWaitPassReady(self, _client, _clientID)
     if address == "" then return end
 
     Shine:NotifyDualColour(_client, kPrewarmColor[1], kPrewarmColor[2], kPrewarmColor[3], self.kPrefix, 255, 255, 255,
-            string.format("预热分已达%d分,可输入 !goto_battlefield 前往<%s>并获取入场预留位.", math.floor(score / 60), serverName))
+            string.format("预热分已达%d分,可输入 !deploy 前往<%s>并获取入场预留位.", math.floor(score / 60), serverName))
 end
 
 local function TrackClient(self, _client, _clientID)
@@ -1030,11 +1037,11 @@ function Plugin:OnPlayerCommunityDataReceived(_client, data)
 end
 
 function Plugin:CreateMessageCommands()
-    self:BindCommand( "sh_goto_battlefield", "goto_battlefield", function(_client)
+    self:BindCommand( "sh_deploy", "deploy", function(_client)
         if _client then
-            self:CommandGotoBattlefield(_client)
+            self:CommandDeploy(_client)
         end
-    end ):Help( "使用预热分前往战场(需预热分达标且当前服人数未超限)." )
+    end,true ):Help( "使用预热分前往战场(需预热分达标且当前服人数未超限)." )
 
     self:BindCommand( "sh_prewarm_status", "prewarm_status", function(_client)
         if not NotifyClient(self,_client,_client:GetUserId()) then

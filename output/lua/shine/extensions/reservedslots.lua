@@ -41,7 +41,7 @@ Plugin.DefaultConfig = {
     ServerStayReservedSeconds = 600,
     WaitPass = {
         Enabled = false,
-        SharedFile = "config://../CNPrewarmPass.json",
+        SharedFile = "temp://CNPrewarmPass.json",
     },
 }
 
@@ -226,6 +226,45 @@ function Plugin:LoadWaitPass()
 	return true
 end
 
+function Plugin:ConsumeWaitPass(_clientID)
+	if not _clientID or _clientID <= 0 then return end
+	self.WaitPass[ _clientID ] = nil
+
+	local config = self.Config.WaitPass
+	if not config or not config.Enabled then return end
+	if not config.SharedFile or config.SharedFile == "" then return end
+
+	local file = io.open( config.SharedFile, "r" )
+	if not file then return end
+	local contents = file:read( "*all" )
+	file:close()
+	if not contents or contents == "" then return end
+
+	local shared = json.decode( contents )
+	if type( shared ) ~= "table" then return end
+
+	local idKey = tostring( _clientID )
+	local removed = false
+	for _, section in pairs( shared ) do
+		if type( section ) == "table" and section[ idKey ] ~= nil then
+			section[ idKey ] = nil
+			removed = true
+		end
+	end
+	if not removed then return end
+
+	file = io.open( config.SharedFile, "w" )
+	if not file then
+		if not self.WaitPassWarned then
+			self.WaitPassWarned = true
+			Shared.Message( "[预留位] 无法写入候车室凭证: " .. config.SharedFile )
+		end
+		return
+	end
+	file:write( json.encode( shared ) )
+	file:close()
+end
+
 function Plugin:GetRealClientCount()
 	return GetNumClientsTotal() - 1
 end
@@ -327,6 +366,7 @@ function Plugin:ClientConfirmConnect( Client )
 end
 
 function Plugin:ClientConnect( Client )
+	self:ConsumeWaitPass( Client:GetUserId() )
 	self:SetReservedSlotCount( self:GetFreeReservedSlots() )
 end
 
